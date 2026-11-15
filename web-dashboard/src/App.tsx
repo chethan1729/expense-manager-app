@@ -920,8 +920,15 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
       <section className="metric-grid metric-grid-three">
         <MetricCard label="Invested capital" value={currency(invested)} icon={CircleDollarSign} tone="mint" />
         <MetricCard label="Current value" value={currency(current)} icon={TrendingUp} tone="blue" />
-        <MetricCard label="Total gain / loss" value={currency(profitLoss)} icon={profitLoss >= 0 ? ArrowUpRight : ArrowDownRight} tone={profitLoss >= 0 ? "lavender" : "rose"} note={invested > 0 ? `${(profitLoss / invested * 100).toFixed(1)}% total returns` : ""} />
-      </section>
+        <MetricCard
+          label="Total gain / loss"
+          value={currency(profitLoss)}
+          icon={profitLoss >= 0 ? ArrowUpRight : ArrowDownRight}
+          tone={profitLoss >= 0 ? "lavender" : "rose"}
+          valueColor={profitLoss >= 0 ? "#166534" : "#BE123C"}
+          note={invested > 0 ? `${(profitLoss / invested * 100).toFixed(1)}% total returns` : ""}
+        />      
+        </section>
 
       {/* Doughnut Charts: Portfolio Distribution & Category Distribution (50% / 50%) */}
       {(doughnutData.length > 0 || categoryDoughnutData.length > 0) && (
@@ -1081,17 +1088,17 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
             <button
               className={`view-toggle-btn ${profileView === "all" ? "active" : ""}`}
               onClick={() => setProfileView("all")}
-              title="Standard view"
+              title="Region view"
             ><LayoutGrid size={14} /></button>
             <button
               className={`view-toggle-btn ${profileView === "split" ? "active" : ""}`}
               onClick={() => setProfileView("split")}
-              title="Bifurcated view"
+              title="Investment type view"
             ><List size={14} /></button>
           </div>
         }
       >
-        {profileView === "all" ? (
+        {profileView === "split" ? (
           <div className={`region-split-grid type-split-grid${typeColumns.length > 3 ? " cols-4" : ""}`}>
             {typeColumns.map((col) => {
               const isColProfit = col.pl >= 0;
@@ -2882,11 +2889,11 @@ function TransactionTable({ transactions }: { transactions: Transaction[] }) {
   );
 }
 
-function MetricCard({ label, value, icon: Icon, tone, note }: { label: string; value: string; icon: typeof Wallet; tone: string; note?: string }) {
+function MetricCard({ label, value, icon: Icon, tone, note, valueColor }: { label: string; value: string; icon: typeof Wallet; tone: string; note?: string, valueColor?: string }) {
   return (
     <article className={`metric-card tone-${tone}`}>
       <div className="metric-top"><span>{label}</span><i><Icon size={17} /></i></div>
-      <strong>{value}</strong>
+      <strong style={{ color: valueColor }}>{value}</strong>
       {note && <small>{note}</small>}
     </article>
   );
