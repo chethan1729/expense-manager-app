@@ -786,6 +786,72 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
       .sort((a, b) => b.value - a.value);
   }, [investments]);
 
+  // Category distribution data (Mutual Fund, Equity, Crypto) based on invested amount
+  const categoryDoughnutData = useMemo(() => {
+    const cats: Record<string, { name: string; invested: number; currentValue: number; color: string }> = {
+      "Mutual Fund": { name: "Mutual Fund", invested: 0, currentValue: 0, color: "#3d7ea6" },
+      "Equity": { name: "Equity", invested: 0, currentValue: 0, color: "#23866d" },
+      "Crypto": { name: "Crypto", invested: 0, currentValue: 0, color: "#f59e0b" },
+    };
+
+    investments.forEach((item) => {
+      let catKey = "Other";
+      const t = String(item.type || "").trim();
+      if (t === "Mutual Fund") catKey = "Mutual Fund";
+      else if (t === "Crypto") catKey = "Crypto";
+      else if (t === "Equity" || t === "US Equity" || (!["Mutual Fund", "Crypto"].includes(t) && t !== "Other")) catKey = "Equity";
+      else catKey = t;
+
+      if (!cats[catKey]) {
+        cats[catKey] = { name: catKey, invested: 0, currentValue: 0, color: "#7c6f9f" };
+      }
+      cats[catKey].invested += Number(item.invested || 0);
+      cats[catKey].currentValue += Number(item.currentValue || 0);
+    });
+
+    return Object.values(cats)
+      .filter((cat) => cat.invested > 0 || cat.currentValue > 0)
+      .map((cat) => ({
+        name: cat.name,
+        value: cat.invested > 0 ? cat.invested : cat.currentValue,
+        invested: cat.invested,
+        currentValue: cat.currentValue,
+        color: cat.color,
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [investments]);
+
+  const totalCategoryInvested = useMemo(() => {
+    return categoryDoughnutData.reduce((sum, c) => sum + c.invested, 0);
+  }, [categoryDoughnutData]);
+
+  // Custom tooltip for category doughnut
+  const CustomCategoryTooltip = ({ active, payload }: AnyRecord) => {
+    if (!active || !payload?.length) return null;
+    const item = payload[0].payload as AnyRecord;
+    const pct = totalCategoryInvested > 0 ? ((item.invested / totalCategoryInvested) * 100).toFixed(1) : "0";
+    const pl = item.currentValue - item.invested;
+    const plPct = item.invested > 0 ? (pl / item.invested) * 100 : 0;
+    return (
+      <div style={{ background: "#fff", border: "1px solid #e0e8e3", borderRadius: 10, padding: "10px 13px", boxShadow: "0 4px 16px rgba(0,0,0,0.1)", zIndex: 100, minWidth: 180, position: "relative" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 7 }}>
+          <span style={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: item.color }} />
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#1e382f" }}>{item.name}</span>
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 800, color: "#1f382e", marginBottom: 3 }}>
+          Invested: {currency(item.invested)}
+        </div>
+        <div style={{ fontSize: 11, color: "#485c52" }}>
+          Current: {currency(item.currentValue)}
+        </div>
+        <div style={{ fontSize: 10, color: pl >= 0 ? "#15803d" : "#b91c1c", fontWeight: 700, marginTop: 2 }}>
+          {pl >= 0 ? "+" : ""}{currency(pl)} ({plPct.toFixed(1)}%)
+        </div>
+        <div style={{ fontSize: 10, color: "#87948d", marginTop: 2 }}>{pct}% of total invested</div>
+      </div>
+    );
+  };
+
   // Custom tooltip for portfolio doughnut
   const CustomDonutTooltip = ({ active, payload }: AnyRecord) => {
     if (!active || !payload?.length) return null;
@@ -857,77 +923,153 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
         <MetricCard label="Total gain / loss" value={currency(profitLoss)} icon={profitLoss >= 0 ? ArrowUpRight : ArrowDownRight} tone={profitLoss >= 0 ? "lavender" : "rose"} note={invested > 0 ? `${(profitLoss / invested * 100).toFixed(1)}% total returns` : ""} />
       </section>
 
-      {/* Doughnut Chart of Current Portfolio Value */}
-      {doughnutData.length > 0 && (
-        <Panel title="Portfolio distribution" subtitle="Current value breakdown across investment profiles">
-          <div className="investment-donut-grid">
-           <div className="donut-chart-container">
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie
-                    data={doughnutData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={65}
-                    outerRadius={95}
-                    paddingAngle={3}
-                    stroke="none"
-                  >
-                    {doughnutData.map((item, index) => (
-                      <Cell
-                        key={item.name}
-                        fill={CHART_COLORS[index % CHART_COLORS.length]}
+      {/* Doughnut Charts: Portfolio Distribution & Category Distribution (50% / 50%) */}
+      {(doughnutData.length > 0 || categoryDoughnutData.length > 0) && (
+        <div className="investment-charts-grid">
+          {doughnutData.length > 0 && (
+            <Panel title="Portfolio distribution" subtitle="Current value breakdown across investment profiles">
+              <div className="investment-donut-grid">
+               <div className="donut-chart-container">
+                  <ResponsiveContainer width="100%" height={260}>
+                    <PieChart>
+                      <Pie
+                        data={doughnutData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={65}
+                        outerRadius={95}
+                        paddingAngle={3}
+                        stroke="none"
+                      >
+                        {doughnutData.map((item, index) => (
+                          <Cell
+                            key={item.name}
+                            fill={CHART_COLORS[index % CHART_COLORS.length]}
+                          />
+                        ))}
+                      </Pie>
+
+                      <Tooltip
+                        content={<CustomDonutTooltip />}
+                        wrapperStyle={{
+                          zIndex: 10,
+                          pointerEvents: "none"
+                        }}
                       />
-                    ))}
-                  </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
 
-                  <Tooltip
-                    content={<CustomDonutTooltip />}
-                    wrapperStyle={{
-                      zIndex: 10,
-                      pointerEvents: "none"
+                  <div
+                    className="donut-center-info"
+                    style={{
+                      background: "rgba(255,255,255,0.92)",
+                      borderRadius: 12,
+                      padding: "6px 10px"
                     }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-
-              <div
-                className="donut-center-info"
-                style={{
-                  background: "rgba(255,255,255,0.92)",
-                  borderRadius: 12,
-                  padding: "6px 10px"
-                }}
-              >
-                <small>Total Value</small>
-                <strong>{currency(current)}</strong>
-              </div>
-            </div>
-
-            <div className="donut-legend-wrap">
-              {doughnutData.map((item, index) => {
-                const sharePct = current > 0 ? ((item.value / current) * 100).toFixed(1) : "0";
-                return (
-                  <div key={item.name} className="investment-legend-row">
-                    <div className="legend-profile-name">
-                      <span className="legend-dot" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
-                      {item.logo ? (
-                        <img src={item.logo} alt={item.name} className="mini-profile-logo" />
-                      ) : (
-                        <span className="mini-profile-fallback">{item.name.slice(0, 2).toUpperCase()}</span>
-                      )}
-                      <span className="profile-label-text">{item.name}</span>
-                    </div>
-                    <div className="legend-values">
-                      <b>{currency(item.value)}</b>
-                      <small>{sharePct}%</small>
-                    </div>
+                  >
+                    <small>Total Value</small>
+                    <strong>{currency(current)}</strong>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </Panel>
+                </div>
+
+                <div className="donut-legend-wrap">
+                  {doughnutData.map((item, index) => {
+                    const sharePct = current > 0 ? ((item.value / current) * 100).toFixed(1) : "0";
+                    return (
+                      <div key={item.name} className="investment-legend-row">
+                        <div className="legend-profile-name">
+                          <span className="legend-dot" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
+                          {item.logo ? (
+                            <img src={item.logo} alt={item.name} className="mini-profile-logo" />
+                          ) : (
+                            <span className="mini-profile-fallback">{item.name.slice(0, 2).toUpperCase()}</span>
+                          )}
+                          <span className="profile-label-text">{item.name}</span>
+                          <span className={`profile-type-badge type-${String(item.type || "other").toLowerCase().replace(/\s+/g, "-")}`}>
+                            {item.type || "Other"}
+                          </span>
+                        </div>
+                        <div className="legend-values">
+                          <b>{currency(item.value)}</b>
+                          <small>{sharePct}%</small>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </Panel>
+          )}
+
+          {categoryDoughnutData.length > 0 && (
+            <Panel title="Category distribution" subtitle="Total invested across mutual fund, equity & crypto">
+              <div className="investment-donut-grid">
+                <div className="donut-chart-container">
+                  <ResponsiveContainer width="100%" height={260}>
+                    <PieChart>
+                      <Pie
+                        data={categoryDoughnutData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={65}
+                        outerRadius={95}
+                        paddingAngle={3}
+                        stroke="none"
+                      >
+                        {categoryDoughnutData.map((item) => (
+                          <Cell
+                            key={item.name}
+                            fill={item.color}
+                          />
+                        ))}
+                      </Pie>
+
+                      <Tooltip
+                        content={<CustomCategoryTooltip />}
+                        wrapperStyle={{
+                          zIndex: 10,
+                          pointerEvents: "none"
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+
+                  <div
+                    className="donut-center-info"
+                    style={{
+                      background: "rgba(255,255,255,0.92)",
+                      borderRadius: 12,
+                      padding: "6px 10px"
+                    }}
+                  >
+                    <small>Total Invested</small>
+                    <strong>{currency(totalCategoryInvested)}</strong>
+                  </div>
+                </div>
+
+                <div className="donut-legend-wrap">
+                  {categoryDoughnutData.map((item) => {
+                    const sharePct = totalCategoryInvested > 0 ? ((item.invested / totalCategoryInvested) * 100).toFixed(1) : "0";
+                    const pl = item.currentValue - item.invested;
+                    const isProfit = pl >= 0;
+                    return (
+                      <div key={item.name} className="investment-legend-row">
+                        <div className="legend-profile-name">
+                          <span className="legend-dot" style={{ backgroundColor: item.color }} />
+                          <span className="profile-label-text">{item.name}</span>
+                        </div>
+                        <div className="legend-values">
+                          <b>{currency(item.invested)}</b>
+                          <small>{sharePct}% · <span className={isProfit ? "text-emerald" : "text-rose"}>{isProfit ? "+" : ""}{currency(pl)}</span></small>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </Panel>
+          )}
+        </div>
       )}
 
       {/* Investment Profiles with Logos + Eye modal + View toggle */}
@@ -2425,6 +2567,7 @@ function AssetsView({ properties, deposits, metals, metalRates, investments, tot
   const topHoldings = [...investments].sort((a, b) => Number(b.currentValue || 0) - Number(a.currentValue || 0)).slice(0, 3);
 
   const totalAssets = cashTotal + metalsTotal + propertyValue + totalEPF + marketCurrent;
+  const cashInvestmentsTotal = cashTotal + totalEPF + marketCurrent;
   const liabilities = debts.filter((item) => item.type === "owe").reduce((sum, item) => sum + Number(item.amount || 0), 0)
     + loans.reduce((sum, item) => sum + Number(item.totalOutstanding || 0), 0);
   const netWorth = totalAssets - liabilities;
@@ -2435,14 +2578,14 @@ function AssetsView({ properties, deposits, metals, metalRates, investments, tot
     <div className="view-stack">
       <section className="metric-grid">
         <MetricCard
-          label="Total cash"
-          value={currency(cashTotal)}
+          label="Cash, Inv & Deposits"
+          value={currency(cashInvestmentsTotal)}
           icon={Banknote}
           tone="blue"
-          note={`SB ${currency(totalSB)} · FDs ${currency(totalFD)}`}
+          note={`Cash/FD ${currency(cashTotal)} · Market ${currency(marketCurrent)} · EPF ${currency(totalEPF)}`}
         />
         <MetricCard
-          label="Metals"
+          label="Precious metals"
           value={currency(metalsTotal)}
           icon={Coins}
           tone="peach"
@@ -2464,261 +2607,253 @@ function AssetsView({ properties, deposits, metals, metalRates, investments, tot
         />
       </section>
 
-      <Panel
-        title="Cash & deposits"
-        subtitle="Savings bank balances, fixed deposits and other savings"
-        action={<span className="segment-total">{currency(cashTotal)}</span>}
-      >
-        {cashTotal > 0 ? (
-          <div className="asset-card-grid">
-            {cashAndBank > 0 && (
-              <AssetCard
-                title="Cash & bank"
-                meta={(
-                  <>
-                    <span><Wallet size={10} /> Savings bank</span>
-                    {otherSavings.length > 0 && <span>{otherSavings.length} other savings</span>}
-                  </>
-                )}
-                headerStyle={{ background: "linear-gradient(135deg, #1f6f8b, #37a394)" }}
-                watermark={<Banknote size={96} strokeWidth={1.3} />}
-                share={shareOf(cashAndBank)}
-                metrics={[
-                  { label: "Savings bank", value: currency(totalSB) },
-                  { label: "Other savings", value: currency(otherSavingsTotal) },
-                  { label: "Liquid cash", value: currency(cashAndBank) },
-                ]}
-                extra={otherSavings.length > 0 ? (
-                  <div className="asset-chip-row">
-                    {otherSavings.map((item) => (
-                      <span key={item.id || item.name} className="asset-chip">
-                        {item.name} <b>{currency(item.totalAmount)}</b>
-                      </span>
-                    ))}
-                  </div>
-                ) : undefined}
-                footer={(
-                  <>
-                    <span>Tracking-fund balance</span>
-                    <span className="asset-note">Available now</span>
-                  </>
-                )}
-              />
-            )}
-
-            {fds.length > 0 && (
-              <AssetCard
-                title="Fixed deposits"
-                meta={(
-                  <>
-                    <span><Landmark size={10} /> {fds.length} {fds.length === 1 ? "deposit" : "deposits"}</span>
-                    {fdWeightedRate > 0 && <span>{fdWeightedRate.toFixed(2)}% avg</span>}
-                  </>
-                )}
-                headerStyle={{ background: "linear-gradient(135deg, #9a6224, #d5a25c)" }}
-                watermark={<Landmark size={96} strokeWidth={1.3} />}
-                share={shareOf(totalFD)}
-                metrics={[
-                  { label: "Invested", value: currency(totalFD) },
-                  { label: "Maturity value", value: currency(fdMaturityValue) },
-                  { label: "Locked-in", value: currency(fdLocked) },
-                ]}
-                footer={(
-                  <>
-                    <span>{nextFD ? `Next maturity ${formatDateLabel(String(nextFD.maturityDate))}` : "No maturity date set"}</span>
-                    <span className="asset-note">{fds.length} active</span>
-                  </>
-                )}
-              />
-            )}
-          </div>
-        ) : (
-          <EmptyState message="No cash or deposit balances in this snapshot." />
-        )}
-      </Panel>
-
-      <Panel
-        title="Precious metals"
-        subtitle="Physical holdings valued at the latest stored rates"
-        action={<span className="segment-total">{currency(metalsTotal)}</span>}
-      >
-        {metalGroups.length > 0 ? (
-          <div className="asset-card-grid">
-            {metalGroups.map((group) => {
-              const MetalIcon = group.meta.icon;
-              const isGain = group.gain >= 0;
-              return (
+      <div className="assets-columns-grid">
+        {/* Column 1: Cash, Investments and Deposits */}
+        <Panel
+          title="Cash, Investments and Deposits"
+          subtitle="Savings bank, fixed deposits, provident fund & market portfolios"
+          action={<span className="segment-total">{currency(cashInvestmentsTotal)}</span>}
+        >
+          {cashInvestmentsTotal > 0 ? (
+            <div className="asset-col-cards">
+              {cashAndBank > 0 && (
                 <AssetCard
-                  key={group.type}
-                  title={group.meta.label}
+                  title="Cash & bank"
                   meta={(
                     <>
-                      <span><Coins size={10} /> {gramLabel(group.weight)}</span>
-                      <span>{group.items.length} {group.items.length === 1 ? "item" : "items"}</span>
+                      <span><Wallet size={10} /> Savings bank</span>
+                      {otherSavings.length > 0 && <span>{otherSavings.length} other savings</span>}
                     </>
                   )}
-                  headerStyle={{ background: `linear-gradient(135deg, ${group.meta.from}, ${group.meta.to})` }}
-                  watermark={<MetalIcon size={96} strokeWidth={1.3} />}
-                  share={shareOf(group.value)}
+                  headerStyle={{ background: "linear-gradient(135deg, #1f6f8b, #37a394)" }}
+                  watermark={<Banknote size={96} strokeWidth={1.3} />}
+                  share={shareOf(cashAndBank)}
                   metrics={[
-                    { label: "Weight", value: gramLabel(group.weight) },
-                    { label: "Rate / gram", value: currency(group.rate) },
-                    { label: "Current value", value: currency(group.value) },
+                    { label: "Savings bank", value: currency(totalSB) },
+                    { label: "Other savings", value: currency(otherSavingsTotal) },
+                    { label: "Liquid cash", value: currency(cashAndBank) },
                   ]}
-                  extra={group.items.length > 1 ? (
+                  extra={otherSavings.length > 0 ? (
                     <div className="asset-chip-row">
-                      {group.items.slice(0, 4).map((item) => (
+                      {otherSavings.map((item) => (
                         <span key={item.id || item.name} className="asset-chip">
-                          {item.name || group.meta.label} <b>{gramLabel(Number(item.weight || 0))}</b>
+                          {item.name} <b>{currency(item.totalAmount)}</b>
                         </span>
                       ))}
                     </div>
                   ) : undefined}
                   footer={(
                     <>
-                      <span>Purchased {currency(group.purchased)}</span>
-                      <span className={isGain ? "text-emerald" : "text-rose"}>
-                        {isGain ? "+" : ""}{currency(group.gain)} ({group.gainPct.toFixed(1)}%)
-                      </span>
+                      <span>Tracking-fund balance</span>
+                      <span className="asset-note">Available now</span>
                     </>
                   )}
                 />
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState message="No precious metals recorded in this snapshot." />
-        )}
-      </Panel>
+              )}
 
-      <Panel
-        title="Immovables"
-        subtitle="Properties clubbed into a single holding at current valuation"
-        action={<span className="segment-total">{currency(propertyValue)}</span>}
-      >
-        {activeProperties.length > 0 ? (
-          <div className="asset-card-grid">
-            <AssetCard
-              className="span-2"
-              title="Properties"
-              meta={(
-                <>
-                  <span><Building2 size={10} /> {activeProperties.length} {activeProperties.length === 1 ? "property" : "properties"}</span>
-                  <span>{propertySqft.toLocaleString("en-IN")} sqft</span>
-                  {excludedProperties > 0 && <span>{excludedProperties} excluded</span>}
-                </>
+              {fds.length > 0 && (
+                <AssetCard
+                  title="Fixed deposits"
+                  meta={(
+                    <>
+                      <span><Landmark size={10} /> {fds.length} {fds.length === 1 ? "deposit" : "deposits"}</span>
+                      {fdWeightedRate > 0 && <span>{fdWeightedRate.toFixed(2)}% avg</span>}
+                    </>
+                  )}
+                  headerStyle={{ background: "linear-gradient(135deg, #9a6224, #d5a25c)" }}
+                  watermark={<Landmark size={96} strokeWidth={1.3} />}
+                  share={shareOf(totalFD)}
+                  metrics={[
+                    { label: "Invested", value: currency(totalFD) },
+                    { label: "Maturity value", value: currency(fdMaturityValue) },
+                    { label: "Locked-in", value: currency(fdLocked) },
+                  ]}
+                  footer={(
+                    <>
+                      <span>{nextFD ? `Next maturity ${formatDateLabel(String(nextFD.maturityDate))}` : "No maturity date set"}</span>
+                      <span className="asset-note">{fds.length} active</span>
+                    </>
+                  )}
+                />
               )}
-              scene={<PropertyScene />}
-              share={shareOf(propertyValue)}
-              metrics={[
-                { label: "Current valuation", value: currency(propertyValue) },
-                { label: "Purchase value", value: currency(propertyPurchase) },
-                {
-                  label: "Appreciation",
-                  value: `${propertyGain >= 0 ? "+" : ""}${currency(propertyGain)} (${propertyGainPct.toFixed(1)}%)`,
-                  tone: propertyGain >= 0 ? "text-emerald" : "text-rose",
-                },
-              ]}
-              extra={(
-                <div className="asset-chip-row">
-                  {activeProperties.map((item) => (
-                    <span key={item.id || item.name} className="asset-chip">
-                      {item.name} <b>{currency(Number(item.totalSqft || 0) * Number(item.currentRatePerSqft || 0))}</b>
-                    </span>
-                  ))}
-                </div>
-              )}
-              footer={(
-                <>
-                  <span>{propertySqft.toLocaleString("en-IN")} sqft tracked</span>
-                  <span className="asset-note">
-                    {excludedProperties > 0 ? `${excludedProperties} loan-linked excluded` : "All properties counted"}
-                  </span>
-                </>
-              )}
-            />
-          </div>
-        ) : (
-          <EmptyState message="No properties recorded in this snapshot." />
-        )}
-      </Panel>
 
-      <Panel
-        title="Retirement & market"
-        subtitle="Provident fund accumulation and live portfolio value"
-        action={<span className="segment-total">{currency(totalEPF + marketCurrent)}</span>}
-      >
-        {totalEPF > 0 || investments.length > 0 ? (
-          <div className="asset-card-grid">
-            {totalEPF > 0 && (
+              {totalEPF > 0 && (
+                <AssetCard
+                  title="EPF / PF"
+                  meta={(
+                    <>
+                      <span><ShieldCheck size={10} /> Provident fund</span>
+                      <span>{epf?.isLockedIn ? "Locked" : "Unlocked"}</span>
+                    </>
+                  )}
+                  headerStyle={{ background: "linear-gradient(135deg, #1f7a5c, #47b489)" }}
+                  watermark={<ShieldCheck size={96} strokeWidth={1.3} />}
+                  share={shareOf(totalEPF)}
+                  metrics={[
+                    { label: "Accumulated", value: currency(totalEPF) },
+                    { label: "Lock-in", value: epf?.isLockedIn ? currency(totalEPF) : "—" },
+                    { label: "Updated", value: epf?.lastUpdated ? formatDateLabel(String(epf.lastUpdated)) : "—" },
+                  ]}
+                  footer={(
+                    <>
+                      <span>Retirement corpus</span>
+                      <span className="asset-note">{epf?.isLockedIn ? "Locked until retirement" : "Available balance"}</span>
+                    </>
+                  )}
+                />
+              )}
+
+              {investments.length > 0 && (
+                <AssetCard
+                  title="Market investments"
+                  meta={(
+                    <>
+                      <span><TrendingUp size={10} /> {investments.length} profiles</span>
+                      <span>{investments.filter((item) => item.isUS).length > 0 ? "India + US" : "India"}</span>
+                    </>
+                  )}
+                  headerStyle={{ background: "linear-gradient(135deg, #3b5fa8, #6b8fd6)" }}
+                  watermark={<TrendingUp size={96} strokeWidth={1.3} />}
+                  share={shareOf(marketCurrent)}
+                  metrics={[
+                    { label: "Invested", value: currency(marketInvested) },
+                    { label: "Current value", value: currency(marketCurrent) },
+                    {
+                      label: "Gain / loss",
+                      value: `${marketGain >= 0 ? "+" : ""}${currency(marketGain)} (${marketGainPct.toFixed(1)}%)`,
+                      tone: marketGain >= 0 ? "text-emerald" : "text-rose",
+                    },
+                  ]}
+                  extra={topHoldings.length > 0 ? (
+                    <div className="asset-chip-row">
+                      {topHoldings.map((item) => (
+                        <span key={item.id || item.name} className="asset-chip">
+                          {item.name} <b>{currency(item.currentValue)}</b>
+                        </span>
+                      ))}
+                    </div>
+                  ) : undefined}
+                  footer={(
+                    <>
+                      <span>Equity · mutual funds · crypto</span>
+                      <span className="asset-note">{investments.length} live profiles</span>
+                    </>
+                  )}
+                />
+              )}
+            </div>
+          ) : (
+            <EmptyState message="No cash, investments or deposit balances in this snapshot." />
+          )}
+        </Panel>
+
+        {/* Column 2: Precious Metals */}
+        <Panel
+          title="Precious metals"
+          subtitle="Physical holdings valued at the latest stored rates"
+          action={<span className="segment-total">{currency(metalsTotal)}</span>}
+        >
+          {metalGroups.length > 0 ? (
+            <div className="asset-col-cards">
+              {metalGroups.map((group) => {
+                const MetalIcon = group.meta.icon;
+                const isGain = group.gain >= 0;
+                return (
+                  <AssetCard
+                    key={group.type}
+                    title={group.meta.label}
+                    meta={(
+                      <>
+                        <span><Coins size={10} /> {gramLabel(group.weight)}</span>
+                        <span>{group.items.length} {group.items.length === 1 ? "item" : "items"}</span>
+                      </>
+                    )}
+                    headerStyle={{ background: `linear-gradient(135deg, ${group.meta.from}, ${group.meta.to})` }}
+                    watermark={<MetalIcon size={96} strokeWidth={1.3} />}
+                    share={shareOf(group.value)}
+                    metrics={[
+                      { label: "Weight", value: gramLabel(group.weight) },
+                      { label: "Rate / gram", value: currency(group.rate) },
+                      { label: "Current value", value: currency(group.value) },
+                    ]}
+                    extra={group.items.length > 1 ? (
+                      <div className="asset-chip-row">
+                        {group.items.slice(0, 4).map((item) => (
+                          <span key={item.id || item.name} className="asset-chip">
+                            {item.name || group.meta.label} <b>{gramLabel(Number(item.weight || 0))}</b>
+                          </span>
+                        ))}
+                      </div>
+                    ) : undefined}
+                    footer={(
+                      <>
+                        <span>Purchased {currency(group.purchased)}</span>
+                        <span className={isGain ? "text-emerald" : "text-rose"}>
+                          {isGain ? "+" : ""}{currency(group.gain)} ({group.gainPct.toFixed(1)}%)
+                        </span>
+                      </>
+                    )}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState message="No precious metals recorded in this snapshot." />
+          )}
+        </Panel>
+
+        {/* Column 3: Immovables */}
+        <Panel
+          title="Immovables"
+          subtitle="Properties clubbed into a single holding at current valuation"
+          action={<span className="segment-total">{currency(propertyValue)}</span>}
+        >
+          {activeProperties.length > 0 ? (
+            <div className="asset-col-cards">
               <AssetCard
-                title="EPF / PF"
+                title="Properties"
                 meta={(
                   <>
-                    <span><ShieldCheck size={10} /> Provident fund</span>
-                    <span>{epf?.isLockedIn ? "Locked" : "Unlocked"}</span>
+                    <span><Building2 size={10} /> {activeProperties.length} {activeProperties.length === 1 ? "property" : "properties"}</span>
+                    <span>{propertySqft.toLocaleString("en-IN")} sqft</span>
+                    {excludedProperties > 0 && <span>{excludedProperties} excluded</span>}
                   </>
                 )}
-                headerStyle={{ background: "linear-gradient(135deg, #1f7a5c, #47b489)" }}
-                watermark={<ShieldCheck size={96} strokeWidth={1.3} />}
-                share={shareOf(totalEPF)}
+                scene={<PropertyScene />}
+                share={shareOf(propertyValue)}
                 metrics={[
-                  { label: "Accumulated", value: currency(totalEPF) },
-                  { label: "Lock-in", value: epf?.isLockedIn ? currency(totalEPF) : "—" },
-                  { label: "Updated", value: epf?.lastUpdated ? formatDateLabel(String(epf.lastUpdated)) : "—" },
-                ]}
-                footer={(
-                  <>
-                    <span>Retirement corpus</span>
-                    <span className="asset-note">{epf?.isLockedIn ? "Locked until retirement" : "Available balance"}</span>
-                  </>
-                )}
-              />
-            )}
-
-            {investments.length > 0 && (
-              <AssetCard
-                title="Market investments"
-                meta={(
-                  <>
-                    <span><TrendingUp size={10} /> {investments.length} profiles</span>
-                    <span>{investments.filter((item) => item.isUS).length > 0 ? "India + US" : "India"}</span>
-                  </>
-                )}
-                headerStyle={{ background: "linear-gradient(135deg, #3b5fa8, #6b8fd6)" }}
-                watermark={<TrendingUp size={96} strokeWidth={1.3} />}
-                share={shareOf(marketCurrent)}
-                metrics={[
-                  { label: "Invested", value: currency(marketInvested) },
-                  { label: "Current value", value: currency(marketCurrent) },
+                  { label: "Current valuation", value: currency(propertyValue) },
+                  { label: "Purchase value", value: currency(propertyPurchase) },
                   {
-                    label: "Gain / loss",
-                    value: `${marketGain >= 0 ? "+" : ""}${currency(marketGain)} (${marketGainPct.toFixed(1)}%)`,
-                    tone: marketGain >= 0 ? "text-emerald" : "text-rose",
+                    label: "Appreciation",
+                    value: `${propertyGain >= 0 ? "+" : ""}${currency(propertyGain)} (${propertyGainPct.toFixed(1)}%)`,
+                    tone: propertyGain >= 0 ? "text-emerald" : "text-rose",
                   },
                 ]}
-                extra={topHoldings.length > 0 ? (
+                extra={(
                   <div className="asset-chip-row">
-                    {topHoldings.map((item) => (
+                    {activeProperties.map((item) => (
                       <span key={item.id || item.name} className="asset-chip">
-                        {item.name} <b>{currency(item.currentValue)}</b>
+                        {item.name} <b>{currency(Number(item.totalSqft || 0) * Number(item.currentRatePerSqft || 0))}</b>
                       </span>
                     ))}
                   </div>
-                ) : undefined}
+                )}
                 footer={(
                   <>
-                    <span>Equity · mutual funds · crypto</span>
-                    <span className="asset-note">{investments.length} live profiles</span>
+                    <span>{propertySqft.toLocaleString("en-IN")} sqft tracked</span>
+                    <span className="asset-note">
+                      {excludedProperties > 0 ? `${excludedProperties} loan-linked excluded` : "All properties counted"}
+                    </span>
                   </>
                 )}
               />
-            )}
-          </div>
-        ) : (
-          <EmptyState message="No retirement or market investments in this snapshot." />
-        )}
-      </Panel>
+            </div>
+          ) : (
+            <EmptyState message="No properties recorded in this snapshot." />
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
