@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Building2, Calendar, CalendarDays,
-  Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign,
-  Eye, FolderOpen, HandCoins, Landmark, Layers, LayoutGrid, List,
+  Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bitcoin, Building2, Calendar, CalendarDays,
+  ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Coins,
+  Eye, FolderOpen, Gem, HandCoins, Landmark, Layers, LayoutGrid, List,
   Lock, LockKeyhole, LogOut, MapPin, PiggyBank, PieChart as PieIcon, RefreshCw,
   ShieldCheck, Target, TrendingDown, TrendingUp, Wallet, X, AlertCircle,
 } from "lucide-react";
@@ -11,6 +11,7 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie,
   PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { INDIA_MAP, US_MAP } from "./countryMaps";
 
 type AnyRecord = Record<string, any>;
 type Snapshot = {
@@ -57,6 +58,49 @@ function formatMonth(monthKey: string) {
   if (!/^\d{4}-\d{2}$/.test(monthKey)) return monthKey;
   const [year, month] = monthKey.split("-").map(Number);
   return new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+
+function formatMonthShort(monthKey: string) {
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) return monthKey;
+  const [year, month] = monthKey.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${year}`;
+}
+
+function formatMonthAxis(monthKey: string) {
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) return monthKey;
+  const [year, month] = monthKey.split("-").map(Number);
+  return `${MONTHS[month - 1]} '${String(year).slice(2)}`;
+}
+
+function monthKeyFromDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function addMonths(monthKey: string, count: number) {
+  const [year, month] = monthKey.split("-").map(Number);
+  return monthKeyFromDate(new Date(year, month - 1 + count, 1));
+}
+
+function monthsBetween(startKey: string, endKey: string) {
+  const [startYear, startMonth] = startKey.split("-").map(Number);
+  const [endYear, endMonth] = endKey.split("-").map(Number);
+  return (endYear - startYear) * 12 + (endMonth - startMonth);
+}
+
+function compactCurrency(value: number) {
+  const amount = Number(value) || 0;
+  if (Math.abs(amount) >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`;
+  if (Math.abs(amount) >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
+  if (Math.abs(amount) >= 1000) return `₹${(amount / 1000).toFixed(0)}k`;
+  return `₹${Math.round(amount)}`;
+}
+
+function getGoalStatus(goal: AnyRecord) {
+  if (goal.progress >= 100) return { label: "Achieved", hex: "#10b981", tagClass: "status-achieved" };
+  if (goal.monthsLeft <= 0) return { label: "Overdue", hex: "#ef4444", tagClass: "status-overdue" };
+  if (goal.progress >= 60) return { label: "On Track", hex: "#10b981", tagClass: "status-ontrack" };
+  if (goal.progress >= 30) return { label: "Behind", hex: "#f59e0b", tagClass: "status-behind" };
+  return { label: "At Risk", hex: "#f97316", tagClass: "status-atrisk" };
 }
 
 function App() {
@@ -202,6 +246,7 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
   const monthRecord = monthlyData[selectedMonth];
   const sections: Section[] = monthRecord?.sections || [];
   const investmentSection = sections.find((section) => section.id === "investment-fund");
+  const wifeInvestmentSection = sections.find((section) => section.id === "wife-investments");
   const monthTransactions = transactionsByMonth[selectedMonth] || [];
   const currentYear = selectedMonth.slice(0, 4);
 
@@ -241,6 +286,7 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
 
   const investmentItems = investmentSection?.investmentItems || [];
   const investments = useMemo(() => investmentItems.map((item) => ({
+    id: item.id,
     name: item.name,
     type: item.type || "Other",
     allocated: Number(item.allocated || 0),
@@ -251,7 +297,18 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
     label: item.label || "",
     labelColor: item.labelColor || "bg-primary",
     lockedInAmount: Number(item.lockedInAmount || 0),
+    isUS: Boolean(item.isUS),
+    investedUSD: Number(item.investedUSD || 0),
+    currentValueUSD: Number(item.currentValueUSD || 0),
+    usdRate: Number(item.usdRate || 0),
   })), [investmentItems]);
+
+  const wifeInvestments = useMemo(() => (wifeInvestmentSection?.investmentItems || []).map((item) => ({
+    id: item.id,
+    name: item.name,
+    type: item.type || "Other",
+    logo: item.logo || "",
+  })), [wifeInvestmentSection]);
 
   const investmentYearData = useMemo(() => Array.from({ length: 12 }, (_, index) => {
     const monthKey = `${currentYear}-${String(index + 1).padStart(2, "0")}`;
@@ -370,12 +427,12 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
         {view === "Overview" && <OverviewView summary={monthlySummary} categorySpend={categorySpend} spendingTrend={spendingTrend} transactions={latestTransactions} currentAssets={currentAssets} totalDebt={debtTotals} netWorthHistory={netWorthHistory} onNavigate={onViewChange} />}
         {view === "Spending" && <SpendingView categorySpend={categorySpend} transactionsByMonth={transactionsByMonth} currentMonthKey={selectedMonth} summary={monthlySummary} />}
         {view === "Investments" && <InvestmentsView investments={investments} yearData={investmentYearData} plans={investmentPlans} goals={fundedGoals} />}
-        {view === "Goals" && <GoalsView goals={fundedGoals} investments={investments} />}
+        {view === "Goals" && <GoalsView goals={fundedGoals} investments={investments} wifeInvestments={wifeInvestments} />}
         {view === "Debts" && <DebtsView debts={debts} loans={loans} />}
         {view === "Properties" && <PropertiesView properties={properties} />}
         {view === "Availability" && <AvailabilityView totalSB={totalSBBalance} totalFD={totalFD} totalEPF={totalEPF} totalInvested={totalInvested} totalLockedIn={totalLockedIn} sections={sections} />}
         {view === "Savings" && <SavingsView deposits={deposits} />}
-        {view === "Assets" && <AssetsView properties={properties} deposits={deposits} metals={metalItems} metalRates={metalRates} debts={debts} loans={loans} totalInvested={totalInvested} />}
+        {view === "Assets" && <AssetsView properties={properties} deposits={deposits} metals={metalItems} metalRates={metalRates} investments={investments} totalSB={totalSBBalance} debts={debts} loans={loans} />}
         <footer className="dashboard-footer"><ShieldCheck size={14} /> This is a read-only view. Make changes in the Expense Manager app.</footer>
       </main>
     </div>
@@ -606,6 +663,105 @@ function SpendingView({ categorySpend, transactionsByMonth, currentMonthKey, sum
 // -------------------------------------------------------------
 // 2 & 7. INVESTMENTS VIEW WITH LOGOS & CURRENT VALUE DOUGHNUT GRAPH
 // -------------------------------------------------------------
+type CountryMap = { d: string; width: number; height: number };
+
+const REGION_META = [
+  { key: "india", label: "India", color: "#23866d", tint: "#f1f8f4", map: INDIA_MAP as CountryMap },
+  { key: "us", label: "United States", color: "#3b82f6", tint: "#f2f7fe", map: US_MAP as CountryMap },
+  { key: "crypto", label: "Crypto", color: "#f59e0b", tint: "#fff8ec", map: null },
+] as const;
+
+const TYPE_META = [
+  { key: "Equity", label: "Equity", color: "#23866d", tint: "#f1f8f4", icon: TrendingUp },
+  { key: "Mutual Fund", label: "Mutual Funds", color: "#3d7ea6", tint: "#f2f7fe", icon: Layers },
+  { key: "Crypto", label: "Crypto", color: "#f59e0b", tint: "#fff8ec", icon: Bitcoin },
+  { key: "Other", label: "Other", color: "#7c6f9f", tint: "#f7f4fc", icon: Wallet },
+] as const;
+
+function RegionFlag({ region }: { region: string }) {
+  if (region === "india") {
+    return (
+      <svg className="region-flag" viewBox="0 0 30 20" aria-hidden="true">
+        <rect width="30" height="20" fill="#ffffff" />
+        <rect width="30" height="6.67" fill="#ff9933" />
+        <rect y="13.33" width="30" height="6.67" fill="#138808" />
+        <circle cx="15" cy="10" r="2.4" fill="none" stroke="#000080" strokeWidth="0.8" />
+        <circle cx="15" cy="10" r="0.55" fill="#000080" />
+      </svg>
+    );
+  }
+  if (region === "us") {
+    return (
+      <svg className="region-flag" viewBox="0 0 30 20" aria-hidden="true">
+        <rect width="30" height="20" fill="#ffffff" />
+        {[0, 1, 2, 3, 4, 5, 6].map((stripe) => (
+          <rect key={stripe} y={stripe * 3.08} width="30" height="1.54" fill="#b22234" />
+        ))}
+        <rect width="12.6" height="10.78" fill="#3c3b6e" />
+        {[0, 1, 2].map((row) =>
+          [0, 1, 2, 3].map((col) => (
+            <circle key={`${row}-${col}`} cx={1.9 + col * 3} cy={2 + row * 3.1} r="0.5" fill="#ffffff" />
+          )),
+        )}
+      </svg>
+    );
+  }
+  return <span className="region-flag-crypto">₿</span>;
+}
+
+function InvestmentProfileCard({ item, onShowGoals }: { item: AnyRecord; onShowGoals: (item: AnyRecord) => void }) {
+  const isProfit = item.pl >= 0;
+  const pct = item.invested > 0 ? (item.pl / item.invested) * 100 : 0;
+
+  return (
+    <div className="investment-profile-card" style={{ position: "relative" }}>
+      <button
+        className="card-eye-btn"
+        title="See linked goals"
+        onClick={() => onShowGoals(item)}
+      ><Eye size={14} /></button>
+      <div className="profile-card-top">
+        <div className="profile-avatar-wrap">
+          {item.logo ? (
+            <img src={item.logo} alt={item.name} className="profile-logo-img" />
+          ) : (
+            <div className="profile-logo-placeholder">{String(item.name).slice(0, 2).toUpperCase()}</div>
+          )}
+        </div>
+        <div className="profile-card-title">
+          <h3>{item.name}</h3>
+          <div className="profile-tags">
+            <span className="type-tag">{item.type}</span>
+            {item.label && item.label !== item.type && <span className="custom-label-tag">{item.label}</span>}
+          </div>
+        </div>
+        {item.lockedInAmount > 0 && (
+          <span className="lock-pill" title="Locked-in capital">
+            <Lock size={10} /> {currency(item.lockedInAmount)}
+          </span>
+        )}
+      </div>
+
+      <div className="profile-metrics-row">
+        <div>
+          <span className="sub-label">Invested</span>
+          <strong className="sub-val">{currency(item.invested)}</strong>
+        </div>
+        <div>
+          <span className="sub-label">Current</span>
+          <strong className="sub-val">{currency(item.currentValue)}</strong>
+        </div>
+        <div className="text-right">
+          <span className="sub-label">Gain / Loss</span>
+          <strong className={`sub-val ${isProfit ? "text-emerald" : "text-rose"}`}>
+            {isProfit ? "+" : ""}{currency(item.pl)} <small>({pct.toFixed(1)}%)</small>
+          </strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function InvestmentsView({ investments, yearData, plans, goals }: { investments: AnyRecord[]; yearData: { month: string; allocated: number }[]; plans: AnyRecord[]; goals: AnyRecord[] }) {
   const invested = investments.reduce((sum, item) => sum + item.invested, 0);
   const current = investments.reduce((sum, item) => sum + item.currentValue, 0);
@@ -653,23 +809,35 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
     );
   };
 
-  // Bifurcated groups
-  const groups = useMemo(() => {
-    const indian = investments.filter((i) => !i.name?.includes("US") && i.type !== "Crypto" && i.type !== "US Equity");
-    const us = investments.filter((i) => i.name?.includes("US") || i.type === "US Equity");
-    const crypto = investments.filter((i) => i.type === "Crypto");
-    const bucket = (items: AnyRecord[], label: string, color: string) => {
+  // Bifurcated regions. An entry flagged "Invested in US" in the app only
+  // ever appears under United States, even when its type is Crypto.
+  const regions = useMemo(() => {
+    const itemsByKey: Record<string, AnyRecord[]> = {
+      india: investments.filter((i) => !i.isUS && i.type !== "Crypto"),
+      us: investments.filter((i) => Boolean(i.isUS)),
+      crypto: investments.filter((i) => !i.isUS && i.type === "Crypto"),
+    };
+    return REGION_META.map((meta) => {
+      const items = itemsByKey[meta.key];
       const inv = items.reduce((s, i) => s + i.invested, 0);
       const cur = items.reduce((s, i) => s + i.currentValue, 0);
       const pl = cur - inv;
       const plPct = inv > 0 ? (pl / inv) * 100 : 0;
-      return { label, color, items, inv, cur, pl, plPct };
-    };
-    return [
-      bucket(indian, "Indian Equities & MF", "#23866d"),
-      bucket(us, "US / Global Stocks", "#3b82f6"),
-      bucket(crypto, "Crypto & Other", "#f59e0b"),
-    ].filter((g) => g.items.length > 0);
+      return { ...meta, items, inv, cur, pl, plPct };
+    });
+  }, [investments]);
+
+  // Standard view columns, grouped by investment type. "Other" only appears
+  // when something actually falls into it.
+  const typeColumns = useMemo(() => {
+    return TYPE_META.map((meta) => {
+      const items = investments.filter((i) => (i.type || "Other") === meta.key);
+      const inv = items.reduce((s, i) => s + i.invested, 0);
+      const cur = items.reduce((s, i) => s + i.currentValue, 0);
+      const pl = cur - inv;
+      const plPct = inv > 0 ? (pl / inv) * 100 : 0;
+      return { ...meta, items, inv, cur, pl, plPct };
+    }).filter((col) => col.key !== "Other" || col.items.length > 0);
   }, [investments]);
 
   // Goals linked to this investment
@@ -693,7 +861,7 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
       {doughnutData.length > 0 && (
         <Panel title="Portfolio distribution" subtitle="Current value breakdown across investment profiles">
           <div className="investment-donut-grid">
-            <div className="donut-chart-container">
+           <div className="donut-chart-container">
               <ResponsiveContainer width="100%" height={260}>
                 <PieChart>
                   <Pie
@@ -706,13 +874,31 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
                     stroke="none"
                   >
                     {doughnutData.map((item, index) => (
-                      <Cell key={item.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                      <Cell
+                        key={item.name}
+                        fill={CHART_COLORS[index % CHART_COLORS.length]}
+                      />
                     ))}
                   </Pie>
-                  <Tooltip content={<CustomDonutTooltip />} />
+
+                  <Tooltip
+                    content={<CustomDonutTooltip />}
+                    wrapperStyle={{
+                      zIndex: 10,
+                      pointerEvents: "none"
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="donut-center-info" style={{ background: "rgba(255,255,255,0.92)", borderRadius: 12, padding: "6px 10px" }}>
+
+              <div
+                className="donut-center-info"
+                style={{
+                  background: "rgba(255,255,255,0.92)",
+                  borderRadius: 12,
+                  padding: "6px 10px"
+                }}
+              >
                 <small>Total Value</small>
                 <strong>{currency(current)}</strong>
               </div>
@@ -764,103 +950,114 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
         }
       >
         {profileView === "all" ? (
-          <div className="investment-cards-grid">
-            {investments.map((item) => {
-              const isProfit = item.pl >= 0;
-              const pct = item.invested > 0 ? (item.pl / item.invested) * 100 : 0;
+          <div className={`region-split-grid type-split-grid${typeColumns.length > 3 ? " cols-4" : ""}`}>
+            {typeColumns.map((col) => {
+              const isColProfit = col.pl >= 0;
+              const TypeIcon = col.icon;
               return (
-                <div key={item.name} className="investment-profile-card" style={{ position: "relative" }}>
-                  <button
-                    className="card-eye-btn"
-                    title="See linked goals"
-                    onClick={() => setInvModalItem(item)}
-                  ><Eye size={14} /></button>
-                  <div className="profile-card-top">
-                    <div className="profile-avatar-wrap">
-                      {item.logo ? (
-                        <img src={item.logo} alt={item.name} className="profile-logo-img" />
-                      ) : (
-                        <div className="profile-logo-placeholder">{item.name.slice(0, 2).toUpperCase()}</div>
-                      )}
-                    </div>
-                    <div className="profile-card-title">
-                      <h3>{item.name}</h3>
-                      <div className="profile-tags">
-                        <span className="type-tag">{item.type}</span>
-                        {item.label && <span className="custom-label-tag">{item.label}</span>}
-                      </div>
-                    </div>
-                    {item.lockedInAmount > 0 && (
-                      <span className="lock-pill" title="Locked-in capital">
-                        <Lock size={10} /> {currency(item.lockedInAmount)}
+                <section key={col.key} className="region-column">
+                  <div className="region-hero type-hero" style={{ background: col.tint }}>
+                    <TypeIcon className="type-watermark" size={104} strokeWidth={1.4} style={{ color: col.color }} aria-hidden="true" />
+                    <div className="region-hero-text">
+                      <span className="region-country" style={{ color: col.color }}>
+                        <TypeIcon size={13} strokeWidth={2.4} />{col.label}
                       </span>
-                    )}
+                      <strong className="region-invested">{currency(col.inv)}</strong>
+                      <span className="region-invested-label">total invested</span>
+                    </div>
                   </div>
 
-                  <div className="profile-metrics-row">
+                  <div className="region-stats">
                     <div>
-                      <span className="sub-label">Invested</span>
-                      <strong className="sub-val">{currency(item.invested)}</strong>
+                      <span>Current</span>
+                      <strong>{currency(col.cur)}</strong>
                     </div>
                     <div>
-                      <span className="sub-label">Current</span>
-                      <strong className="sub-val">{currency(item.currentValue)}</strong>
-                    </div>
-                    <div className="text-right">
-                      <span className="sub-label">Gain / Loss</span>
-                      <strong className={`sub-val ${isProfit ? "text-emerald" : "text-rose"}`}>
-                        {isProfit ? "+" : ""}{currency(item.pl)} <small>({pct.toFixed(1)}%)</small>
+                      <span>Gain / loss</span>
+                      <strong className={isColProfit ? "text-emerald" : "text-rose"}>
+                        {isColProfit ? "+" : ""}{currency(col.pl)} <small>({col.plPct.toFixed(1)}%)</small>
                       </strong>
                     </div>
+                    <div className="text-right">
+                      <span>Profiles</span>
+                      <strong>{col.items.length}</strong>
+                    </div>
                   </div>
-                </div>
+
+                  <div className="region-profiles">
+                    {col.items.map((item) => (
+                      <InvestmentProfileCard key={item.id || item.name} item={item} onShowGoals={setInvModalItem} />
+                    ))}
+                    {!col.items.length && (
+                      <p className="region-empty">No {col.label.toLowerCase()} profiles in this month.</p>
+                    )}
+                  </div>
+                </section>
               );
             })}
           </div>
         ) : (
-          <div className="split-view-wrap">
-            {groups.map((group) => {
-              const isGroupProfit = group.pl >= 0;
+          <div className="region-split-grid">
+            {regions.map((region) => {
+              const isGroupProfit = region.pl >= 0;
               return (
-                <div key={group.label} className="split-group">
-                  <div className="split-group-header" style={{ borderLeftColor: group.color }}>
-                    <div>
-                      <span className="split-group-label">{group.label}</span>
-                      <span className="split-group-stats">
-                        Invested {currency(group.inv)} · Current {currency(group.cur)}
-                        {" · "}<span className={isGroupProfit ? "text-emerald" : "text-rose"}>
-                          {isGroupProfit ? "+" : ""}{currency(group.pl)} ({group.plPct.toFixed(1)}%)
-                        </span>
+                <section key={region.key} className="region-column">
+                  <div className="region-hero" style={{ background: region.tint }}>
+                    {region.map ? (
+                      <svg
+                        className="region-map"
+                        viewBox={`0 0 ${region.map.width} ${region.map.height}`}
+                        preserveAspectRatio="xMidYMid meet"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d={region.map.d}
+                          fill={region.color}
+                          fillOpacity={0.16}
+                          stroke={region.color}
+                          strokeOpacity={0.55}
+                          strokeWidth={1.2}
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : (
+                      <span className="region-watermark" style={{ color: region.color }}>₿</span>
+                    )}
+                    <div className="region-hero-text">
+                      <span className="region-country" style={{ color: region.color }}>
+                        <RegionFlag region={region.key} />{region.label}
                       </span>
+                      <strong className="region-invested">{currency(region.inv)}</strong>
+                      <span className="region-invested-label">total invested</span>
                     </div>
-                    <strong className="split-group-total">{currency(group.cur)}</strong>
                   </div>
-                  <div className="investment-cards-grid split-cards">
-                    {group.items.map((item) => {
-                      const isProfit = item.pl >= 0;
-                      const pct = item.invested > 0 ? (item.pl / item.invested) * 100 : 0;
-                      return (
-                        <div key={item.name} className="investment-profile-card" style={{ position: "relative" }}>
-                          <button className="card-eye-btn" title="See linked goals" onClick={() => setInvModalItem(item)}><Eye size={14} /></button>
-                          <div className="profile-card-top">
-                            <div className="profile-avatar-wrap">
-                              {item.logo ? <img src={item.logo} alt={item.name} className="profile-logo-img" /> : <div className="profile-logo-placeholder">{item.name.slice(0, 2).toUpperCase()}</div>}
-                            </div>
-                            <div className="profile-card-title">
-                              <h3>{item.name}</h3>
-                              <div className="profile-tags"><span className="type-tag">{item.type}</span>{item.label && <span className="custom-label-tag">{item.label}</span>}</div>
-                            </div>
-                          </div>
-                          <div className="profile-metrics-row">
-                            <div><span className="sub-label">Invested</span><strong className="sub-val">{currency(item.invested)}</strong></div>
-                            <div><span className="sub-label">Current</span><strong className="sub-val">{currency(item.currentValue)}</strong></div>
-                            <div className="text-right"><span className="sub-label">G/L</span><strong className={`sub-val ${isProfit ? "text-emerald" : "text-rose"}`}>{isProfit ? "+" : ""}{currency(item.pl)} <small>({pct.toFixed(1)}%)</small></strong></div>
-                          </div>
-                        </div>
-                      );
-                    })}
+
+                  <div className="region-stats">
+                    <div>
+                      <span>Current</span>
+                      <strong>{currency(region.cur)}</strong>
+                    </div>
+                    <div>
+                      <span>Gain / loss</span>
+                      <strong className={isGroupProfit ? "text-emerald" : "text-rose"}>
+                        {isGroupProfit ? "+" : ""}{currency(region.pl)} <small>({region.plPct.toFixed(1)}%)</small>
+                      </strong>
+                    </div>
+                    <div className="text-right">
+                      <span>Profiles</span>
+                      <strong>{region.items.length}</strong>
+                    </div>
                   </div>
-                </div>
+
+                  <div className="region-profiles">
+                    {region.items.map((item) => (
+                      <InvestmentProfileCard key={item.id || item.name} item={item} onShowGoals={setInvModalItem} />
+                    ))}
+                    {!region.items.length && (
+                      <p className="region-empty">No {region.label.toLowerCase()} investments in this month.</p>
+                    )}
+                  </div>
+                </section>
               );
             })}
           </div>
@@ -972,16 +1169,9 @@ function InvestmentsView({ investments, yearData, plans, goals }: { investments:
 // -------------------------------------------------------------
 // 4. GOALS VIEW WITH PHOTOS, ALIGNED CARDS & COLOR-CODED PROGRESS
 // -------------------------------------------------------------
-function GoalsView({ goals, investments }: { goals: AnyRecord[]; investments: AnyRecord[] }) {
+function GoalsView({ goals, investments, wifeInvestments }: { goals: AnyRecord[]; investments: AnyRecord[]; wifeInvestments: AnyRecord[] }) {
   const [goalModalItem, setGoalModalItem] = useState<AnyRecord | null>(null);
-
-  const getGoalStatus = (goal: AnyRecord) => {
-    if (goal.progress >= 100) return { label: "Achieved", hex: "#10b981", tagClass: "status-achieved" };
-    if (goal.monthsLeft <= 0) return { label: "Overdue", hex: "#ef4444", tagClass: "status-overdue" };
-    if (goal.progress >= 60) return { label: "On Track", hex: "#10b981", tagClass: "status-ontrack" };
-    if (goal.progress >= 30) return { label: "Behind", hex: "#f59e0b", tagClass: "status-behind" };
-    return { label: "At Risk", hex: "#f97316", tagClass: "status-atrisk" };
-  };
+  const [goalViewMode, setGoalViewMode] = useState<"cards" | "timeline">("cards");
 
   const totalTarget = goals.reduce((sum, g) => sum + Number(g.target || 0), 0);
   const totalFunded = goals.reduce((sum, g) => sum + Number(g.funded || 0), 0);
@@ -990,8 +1180,13 @@ function GoalsView({ goals, investments }: { goals: AnyRecord[]; investments: An
   const getGoalInvestments = (goal: AnyRecord): AnyRecord[] => {
     const sources: AnyRecord[] = goal.fundingSources || [];
     return sources.map((fs: AnyRecord): AnyRecord => {
-      const inv = investments.find((i: AnyRecord) => i.name === fs.sourceName || i.name === fs.name);
-      return { ...fs, logo: inv?.logo || "", type: inv?.type || "" } as AnyRecord;
+      const pool = fs.sourceType === "wife-investment-profile" ? wifeInvestments : investments;
+      const sourceName = String(fs.sourceName || fs.name || "");
+      const inv = pool.find((i: AnyRecord) => Boolean(fs.sourceId) && i.id === fs.sourceId)
+        || pool.find((i: AnyRecord) => i.name === sourceName || i.name === fs.name)
+        || pool.find((i: AnyRecord) => Boolean(i.name) && sourceName.startsWith(`${i.name} - `))
+        || pool.find((i: AnyRecord) => Boolean(i.name) && sourceName.startsWith(i.name));
+      return { ...fs, logo: inv?.logo || fs.logo || "", type: inv?.type || fs.type || "", displayName: inv?.name || sourceName } as AnyRecord;
     }).filter((fs: AnyRecord) => Number(fs.allocatedAmount || 0) > 0);
   };
 
@@ -1003,91 +1198,39 @@ function GoalsView({ goals, investments }: { goals: AnyRecord[]; investments: An
         <MetricCard label="Total funded" value={currency(totalFunded)} icon={TrendingUp} tone="lavender" note={totalTarget > 0 ? `${percent((totalFunded / totalTarget) * 100)} accumulated` : ""} />
       </section>
 
-      <Panel title="Financial goals" subtitle="Target dates, funded amounts and progress">
-        <div className="goals-card-grid">
-          {goals.map((goal) => {
-            const status = getGoalStatus(goal);
-            const targetMonth = goal.targetDate ? formatMonth(goal.targetDate) : "";
-            const clampedProgress = Math.min(100, Math.max(0, goal.progress));
-
-            return (
-              <article className="goal-card" key={goal.id} style={{ position: "relative" }}>
-                <button className="card-eye-btn" title="See funding sources" onClick={() => setGoalModalItem(goal)}><Eye size={14} /></button>
-                {goal.image ? (
-                  <div className="goal-card-header-img">
-                    <img src={goal.image} alt={goal.name} />
-                    <div className="goal-img-overlay" />
-                    <div className="goal-img-content">
-                      <div>
-                        <h3>{goal.name}</h3>
-                        <div className="goal-meta-chips">
-                          {targetMonth && <span><Calendar size={11} /> {targetMonth}</span>}
-                          <span className={`goal-status-pill ${status.tagClass}`}>{status.label}</span>
-                        </div>
-                      </div>
-                      <div className="goal-percent-badge">{Math.round(goal.progress)}%</div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="goal-card-header-plain">
-                    <div>
-                      <h3>{goal.name}</h3>
-                      <div className="goal-meta-chips">
-                        {targetMonth && <span><Calendar size={11} /> {targetMonth}</span>}
-                        <span className={`goal-status-pill ${status.tagClass}`}>{status.label}</span>
-                      </div>
-                    </div>
-                    <div className="goal-percent-badge-plain" style={{ color: status.hex }}>
-                      {Math.round(goal.progress)}%
-                    </div>
-                  </div>
-                )}
-
-                <div className="goal-card-body">
-                  <div className="goal-amounts-row">
-                    <div>
-                      <small>Funded</small>
-                      <strong>{currency(goal.funded)}</strong>
-                    </div>
-                    <div className="text-right">
-                      <small>Target</small>
-                      <strong>{currency(goal.target)}</strong>
-                    </div>
-                  </div>
-
-                  <div className="goal-progress-track">
-                    <div
-                      className="goal-progress-fill"
-                      style={{ width: `${clampedProgress}%`, backgroundColor: status.hex }}
-                    />
-                  </div>
-
-                  <div className="goal-footer-row">
-                    <span>Remaining {currency(goal.remaining)}</span>
-                    {goal.monthsLeft > 0 ? (
-                      <span className="timeline-hint">{goal.monthsLeft} mo left · Need {currency(goal.perMonth)}/mo</span>
-                    ) : (
-                      <span className="timeline-hint text-rose">Target date passed</span>
-                    )}
-                  </div>
-
-                  {goal.subTargets && goal.subTargets.length > 0 && (
-                    <div className="sub-targets-wrap">
-                      <small className="sub-target-header">Sub-targets</small>
-                      <div className="sub-target-tags">
-                        {goal.subTargets.map((st: AnyRecord) => (
-                          <span key={st.id || st.name} className="sub-target-chip">
-                            {st.name} <b>{currency(st.amount)}</b>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+      <Panel
+        title="Financial goals"
+        subtitle={goalViewMode === "timeline"
+          ? "Goal deadlines, cumulative targets and current funding over time"
+          : "Target dates, funded amounts and progress"}
+        action={goals.length > 0 ? (
+          <div className="goals-view-toggle" role="group" aria-label="Goal view">
+            <button
+              type="button"
+              className={`view-toggle-btn ${goalViewMode === "cards" ? "active" : ""}`}
+              onClick={() => setGoalViewMode("cards")}
+              title="Card view"
+              aria-label="Card view"
+            ><LayoutGrid size={14} /></button>
+            <button
+              type="button"
+              className={`view-toggle-btn ${goalViewMode === "timeline" ? "active" : ""}`}
+              onClick={() => setGoalViewMode("timeline")}
+              title="Timeline graph view"
+              aria-label="Timeline graph view"
+            ><ChartLine size={14} /></button>
+          </div>
+        ) : undefined}
+      >
+        {goalViewMode === "timeline" ? (
+          <GoalTimelineChart goals={goals} onShowSources={setGoalModalItem} />
+        ) : (
+          <div className="goals-card-grid">
+            {goals.map((goal) => (
+              <GoalCard key={goal.id} goal={goal} onShowSources={setGoalModalItem} />
+            ))}
+          </div>
+        )}
         {!goals.length && <EmptyState message="No goals recorded in this snapshot." />}
       </Panel>
 
@@ -1124,7 +1267,7 @@ function GoalsView({ goals, investments }: { goals: AnyRecord[]; investments: An
                             <div style={{ width: 32, height: 32, borderRadius: 8, background: "#e7f3ec", color: "#23866d", fontWeight: 800, fontSize: 11, display: "grid", placeItems: "center" }}>{String(fs.sourceName || fs.name || "?").slice(0, 2).toUpperCase()}</div>
                           )}
                           <div>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: "#1e382f" }}>{fs.sourceName || fs.name}</div>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: "#1e382f" }}>{fs.displayName || fs.sourceName || fs.name}</div>
                             {fs.type && <div style={{ fontSize: 9, color: "#87948d", textTransform: "uppercase", fontWeight: 700 }}>{fs.type}</div>}
                           </div>
                         </div>
@@ -1138,6 +1281,395 @@ function GoalsView({ goals, investments }: { goals: AnyRecord[]; investments: An
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function GoalCard({ goal, onShowSources }: { goal: AnyRecord; onShowSources: (goal: AnyRecord) => void }) {
+  const status = getGoalStatus(goal);
+  const targetMonth = goal.targetDate ? formatMonth(goal.targetDate) : "";
+  const clampedProgress = Math.min(100, Math.max(0, Number(goal.progress) || 0));
+
+  return (
+    <article className="goal-card" style={{ position: "relative" }}>
+      <button className="card-eye-btn" title="See funding sources" onClick={() => onShowSources(goal)}><Eye size={14} /></button>
+      {goal.image ? (
+        <div className="goal-card-header-img">
+          <img src={goal.image} alt={goal.name} />
+          <div className="goal-img-overlay" />
+          <div className="goal-img-content">
+            <div>
+              <h3>{goal.name}</h3>
+              <div className="goal-meta-chips">
+                {targetMonth && <span><Calendar size={11} /> {targetMonth}</span>}
+                <span className={`goal-status-pill ${status.tagClass}`}>{status.label}</span>
+              </div>
+            </div>
+            <div className="goal-percent-badge">{Math.round(goal.progress)}%</div>
+          </div>
+        </div>
+      ) : (
+        <div className="goal-card-header-plain">
+          <div>
+            <h3>{goal.name}</h3>
+            <div className="goal-meta-chips">
+              {targetMonth && <span><Calendar size={11} /> {targetMonth}</span>}
+              <span className={`goal-status-pill ${status.tagClass}`}>{status.label}</span>
+            </div>
+          </div>
+          <div className="goal-percent-badge-plain" style={{ color: status.hex }}>
+            {Math.round(goal.progress)}%
+          </div>
+        </div>
+      )}
+
+      <div className="goal-card-body">
+        <div className="goal-amounts-row">
+          <div>
+            <small>Funded</small>
+            <strong>{currency(goal.funded)}</strong>
+          </div>
+          <div className="text-right">
+            <small>Target</small>
+            <strong>{currency(goal.target)}</strong>
+          </div>
+        </div>
+
+        <div className="goal-progress-track">
+          <div
+            className="goal-progress-fill"
+            style={{ width: `${clampedProgress}%`, backgroundColor: status.hex }}
+          />
+        </div>
+
+        <div className="goal-footer-row">
+          <span>Remaining {currency(goal.remaining)}</span>
+          {goal.monthsLeft > 0 ? (
+            <span className="timeline-hint">{goal.monthsLeft} mo left · Need {currency(goal.perMonth)}/mo</span>
+          ) : (
+            <span className="timeline-hint text-rose">Target date passed</span>
+          )}
+        </div>
+
+        {goal.subTargets && goal.subTargets.length > 0 && (
+          <div className="sub-targets-wrap">
+            <small className="sub-target-header">Sub-targets</small>
+            <div className="sub-target-tags">
+              {goal.subTargets.map((st: AnyRecord) => (
+                <span key={st.id || st.name} className="sub-target-chip">
+                  {st.name} <b>{currency(st.amount)}</b>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+const GOAL_CHART_HEIGHT = 380;
+const GOAL_CHART_MARGIN = { top: 64, right: 64, bottom: 30, left: 56 };
+const GOAL_Y_AXIS_WIDTH = 52;
+const GOAL_X_AXIS_HEIGHT = 30;
+
+type GoalTimelinePoint = {
+  key: string;
+  label: string;
+  target: number;
+  funded: number;
+  plan: number;
+  allocation: number;
+  goals: AnyRecord[];
+};
+
+function GoalTimelineChart({ goals, onShowSources }: { goals: AnyRecord[]; onShowSources: (goal: AnyRecord) => void }) {
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+
+  const totalFunded = goals.reduce((sum, goal) => sum + Number(goal.funded || 0), 0);
+
+  const timeline = useMemo<GoalTimelinePoint[]>(() => {
+    const datedGoals = goals
+      .filter((goal) => /^\d{4}-\d{2}$/.test(String(goal.targetDate || "")))
+      .sort((a, b) => String(a.targetDate).localeCompare(String(b.targetDate)));
+
+    if (!datedGoals.length) return [];
+
+    const nowKey = monthKeyFromDate(new Date());
+    const lastTarget = String(datedGoals[datedGoals.length - 1].targetDate);
+    const endKey = lastTarget > nowKey ? lastTarget : addMonths(nowKey, 1);
+    const span = Math.max(1, monthsBetween(nowKey, endKey));
+
+    const points = Array.from({ length: span + 1 }, (_, index) => {
+      const key = addMonths(nowKey, index);
+      const dueGoals = datedGoals.filter((goal) => String(goal.targetDate) <= key);
+      const goalsDue = datedGoals.filter((goal) => String(goal.targetDate) === key
+        || (index === 0 && String(goal.targetDate) < key));
+      return {
+        key,
+        label: formatMonthAxis(key),
+        target: dueGoals.reduce((sum, goal) => sum + Number(goal.target || 0), 0),
+        funded: totalFunded,
+        goals: goalsDue,
+      };
+    });
+
+    // Build a savings plan: current funding grows month by month so that each
+    // cumulative target is reached exactly on its deadline.
+    const anchors: { index: number; value: number }[] = [
+      { index: 0, value: Math.max(totalFunded, points[0].target) },
+    ];
+    points.forEach((point, index) => {
+      if (index > 0 && point.goals.length) {
+        anchors.push({ index, value: Math.max(totalFunded, point.target) });
+      }
+    });
+
+    const plan = new Array(points.length).fill(0);
+    for (let segment = 0; segment < anchors.length - 1; segment += 1) {
+      const from = anchors[segment];
+      const to = anchors[segment + 1];
+      const months = Math.max(1, to.index - from.index);
+      for (let index = from.index; index <= to.index; index += 1) {
+        plan[index] = from.value + ((to.value - from.value) * (index - from.index)) / months;
+      }
+    }
+    const lastAnchor = anchors[anchors.length - 1];
+    for (let index = lastAnchor.index; index < points.length; index += 1) plan[index] = lastAnchor.value;
+
+    const currentMonthly = anchors.length > 1
+      ? (anchors[1].value - anchors[0].value) / Math.max(1, anchors[1].index - anchors[0].index)
+      : 0;
+
+    return points.map((point, index) => ({
+      ...point,
+      plan: plan[index],
+      allocation: index === 0
+        ? Math.max(0, currentMonthly)
+        : Math.max(0, plan[index] - plan[index - 1]),
+    }));
+  }, [goals, totalFunded]);
+
+  useEffect(() => {
+    const element = chartRef.current;
+    if (!element) return;
+    const updateWidth = () => setChartWidth(element.clientWidth);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [timeline.length]);
+
+  if (!timeline.length) {
+    return <EmptyState message="Add a target month to your goals to see the timeline." />;
+  }
+
+  const totalTarget = goals.reduce((sum, goal) => sum + Number(goal.target || 0), 0);
+  const yMax = Math.max(1, totalTarget, totalFunded) * 1.12;
+  const plotLeft = GOAL_CHART_MARGIN.left + GOAL_Y_AXIS_WIDTH;
+  const plotWidth = Math.max(1, chartWidth - plotLeft - GOAL_CHART_MARGIN.right);
+  const plotHeight = GOAL_CHART_HEIGHT - GOAL_CHART_MARGIN.top - GOAL_CHART_MARGIN.bottom - GOAL_X_AXIS_HEIGHT;
+  const currentMonthly = timeline[0]?.allocation || 0;
+
+  const pins = (() => {
+    if (!chartWidth) return [];
+    const raw: { goal: AnyRecord; left: number; top: number; order: number }[] = [];
+
+    timeline.forEach((point, index) => {
+      if (!point.goals.length) return;
+      // Recharts uses a point scale, so the first point sits at the plot edge
+      // and the last at the opposite edge. The Y axis consumes its own width.
+      // The pin is translated upward by its full height, so its anchor dot's
+      // centre sits 4px above the line point. Nudge it down to stay on the line.
+      const left = plotLeft + plotWidth * (index / Math.max(1, timeline.length - 1));
+      const top = GOAL_CHART_MARGIN.top + plotHeight * (1 - point.target / yMax) + 4;
+
+      point.goals.forEach((goal, order) => {
+        raw.push({ goal, left, top, order });
+      });
+    });
+
+    raw.sort((a, b) => a.left - b.left || a.order - b.order);
+
+    const placed: { left: number; top: number; lift: number }[] = [];
+    return raw.map((pin) => {
+      let lift = pin.order * 28;
+      for (const previous of placed) {
+        if (Math.abs(pin.left - previous.left) < 104) {
+          const labelY = pin.top - lift;
+          const previousLabelY = previous.top - previous.lift;
+          if (Math.abs(labelY - previousLabelY) < 28) lift = Math.max(lift, previous.lift + 28);
+        }
+      }
+      // Keep the label head inside the chart; the anchor always stays on the line.
+      lift = Math.min(lift, Math.max(0, pin.top - 46));
+      placed.push({ ...pin, lift });
+
+      const cardColumns = Math.max(1, Math.floor((chartWidth + 14) / 334));
+      const cardColumnWidth = (chartWidth - (cardColumns - 1) * 14) / cardColumns;
+      const popupWidth = Math.min(420, Math.max(260, cardColumnWidth), Math.max(200, chartWidth - 16));
+      const halfPopup = popupWidth / 2;
+      const desiredLeft = Math.min(
+        Math.max(pin.left - halfPopup, 8),
+        Math.max(8, chartWidth - popupWidth - 8),
+      );
+
+      return {
+        ...pin,
+        lift,
+        openBelow: pin.top < GOAL_CHART_HEIGHT * 0.45,
+        popupShift: desiredLeft - pin.left,
+        popupWidth,
+      };
+    });
+  })();
+
+  return (
+    <div className="goal-timeline-shell">
+      <div className="goal-timeline-chart-wrap" ref={chartRef} style={{ height: GOAL_CHART_HEIGHT }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={timeline} margin={GOAL_CHART_MARGIN}>
+            <defs>
+              <linearGradient id="goalPlanFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#23866d" stopOpacity={0.22} />
+                <stop offset="95%" stopColor="#23866d" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="#e9eeeb" />
+            <XAxis
+              dataKey="label"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "#87928c", fontSize: 10 }}
+              interval={Math.max(0, Math.ceil(timeline.length / 5) - 1)}
+              minTickGap={18}
+              padding={{ left: 0, right: 0 }}
+            />
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "#87928c", fontSize: 10 }}
+              tickFormatter={(value) => compactCurrency(value)}
+              domain={[0, yMax]}
+              width={GOAL_Y_AXIS_WIDTH}
+            />
+            <Tooltip
+              formatter={(value: number) => currency(value)}
+              contentStyle={{ borderRadius: 10, border: "1px solid #e6ece8" }}
+            />
+            <Area type="linear" dataKey="plan" name="Planned funding" stroke="#23866d" fill="url(#goalPlanFill)" strokeWidth={2.5} />
+            <Area type="stepAfter" dataKey="target" name="Total target" stroke="#d5a555" strokeDasharray="5 5" fill="transparent" strokeWidth={1.8} />
+            <Area type="linear" dataKey="funded" name="Funded today" stroke="#9ab3a6" strokeDasharray="2 4" fill="transparent" strokeWidth={1.5} />
+          </AreaChart>
+        </ResponsiveContainer>
+
+        {pins.map((pin) => (
+          <GoalTimelinePin
+            key={pin.goal.id}
+            goal={pin.goal}
+            left={pin.left}
+            top={pin.top}
+            lift={pin.lift}
+            openBelow={pin.openBelow}
+            popupShift={pin.popupShift}
+            popupWidth={pin.popupWidth}
+            onShowSources={onShowSources}
+          />
+        ))}
+      </div>
+
+      <div className="goal-timeline-legend">
+        <span><i className="legend-swatch dotted" /> Total target (cumulative)</span>
+        <span><i className="legend-swatch solid" /> Planned funding (per-month plan)</span>
+        <span><i className="legend-swatch actual" /> Funded today</span>
+        <span className="goal-timeline-hint">Hover a goal pin to preview its card</span>
+      </div>
+
+      <div className="goal-allocation-block">
+        <div className="goal-allocation-head">
+          <div>
+            <h4>Monthly goal allocation</h4>
+            <p>Contribution needed each month to reach every goal by its deadline</p>
+          </div>
+          <strong>{currency(currentMonthly)}<small>/mo now</small></strong>
+        </div>
+        <div className="goal-allocation-chart">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={timeline} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="goalAllocationFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3d7ea6" stopOpacity={0.22} />
+                  <stop offset="95%" stopColor="#3d7ea6" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="#e9eeeb" />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#87928c", fontSize: 10 }}
+                interval={Math.max(0, Math.ceil(timeline.length / 5) - 1)}
+                minTickGap={18}
+                padding={{ left: 0, right: 0 }}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#87928c", fontSize: 10 }}
+                tickFormatter={(value) => compactCurrency(value)}
+                width={GOAL_Y_AXIS_WIDTH}
+              />
+              <Tooltip
+                formatter={(value: number) => `${currency(value)} / month`}
+                contentStyle={{ borderRadius: 10, border: "1px solid #e6ece8" }}
+              />
+              <Area type="stepAfter" dataKey="allocation" name="Monthly allocation" stroke="#3d7ea6" fill="url(#goalAllocationFill)" strokeWidth={2.2} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GoalTimelinePin({ goal, left, top, lift, openBelow, popupShift, popupWidth, onShowSources }: {
+  goal: AnyRecord;
+  left: number;
+  top: number;
+  lift: number;
+  openBelow: boolean;
+  popupShift: number;
+  popupWidth: number;
+  onShowSources: (goal: AnyRecord) => void;
+}) {
+  const status = getGoalStatus(goal);
+  const targetMonth = goal.targetDate ? formatMonthShort(goal.targetDate) : "";
+  const pinClass = [
+    "goal-timeline-pin",
+    openBelow ? "pin-open-below" : "",
+  ].filter(Boolean).join(" ");
+  const pinStyle = { left, top, "--pin-shift": `${popupShift}px` } as React.CSSProperties;
+
+  return (
+    <div
+      className={pinClass}
+      style={pinStyle}
+      tabIndex={0}
+      role="button"
+      aria-label={`${goal.name} goal, target ${targetMonth}`}
+    >
+      <div className="goal-pin-head">
+        <span className="goal-pin-dot" style={{ backgroundColor: status.hex }} />
+        <span className="goal-pin-name">{goal.name}</span>
+        {targetMonth && <span className="goal-pin-date">{targetMonth}</span>}
+      </div>
+      {lift > 0 && <span className="goal-pin-lift" style={{ height: lift }} />}
+      <span className="goal-pin-stem" />
+      <span className="goal-pin-anchor" style={{ backgroundColor: status.hex }} />
+      <div className="goal-pin-popup" style={{ width: popupWidth }}>
+        <GoalCard goal={goal} onShowSources={onShowSources} />
+      </div>
     </div>
   );
 }
@@ -1710,46 +2242,482 @@ function SavingsView({ deposits }: { deposits: AnyRecord }) {
 // -------------------------------------------------------------
 // ASSETS & LIABILITIES VIEW
 // -------------------------------------------------------------
-function AssetsView({ properties, deposits, metals, metalRates, debts, loans, totalInvested }: {
+// -------------------------------------------------------------
+// 8. ASSETS VIEW — SEGMENT CARDS (CASH, METALS, PROPERTY, RETIREMENT, MARKET)
+// -------------------------------------------------------------
+function formatDateLabel(value: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const METAL_META: Record<string, { label: string; from: string; to: string; icon: typeof Coins }> = {
+  "Gold 22K": { label: "Gold 22K", from: "#a9741a", to: "#e2b552", icon: Coins },
+  "Gold 24K": { label: "Gold 24K", from: "#8f6110", to: "#d8a93c", icon: Coins },
+  Silver: { label: "Silver", from: "#5b6b7b", to: "#a9b8c6", icon: Gem },
+  Platinum: { label: "Platinum", from: "#46566b", to: "#8b9cb1", icon: Gem },
+};
+
+const METAL_ORDER = ["Gold 22K", "Gold 24K", "Silver", "Platinum"];
+
+function PropertyScene() {
+  return (
+    <svg className="property-scene" viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="psSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#d5ebe0" />
+          <stop offset="1" stopColor="#f7fbf8" />
+        </linearGradient>
+        <linearGradient id="psHill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c6dfd2" />
+          <stop offset="1" stopColor="#a6cbb7" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="150" fill="url(#psSky)" />
+      <circle className="ps-sun" cx="262" cy="34" r="16" fill="#f7d488" />
+      <g className="ps-cloud ps-cloud-a" fill="#ffffff" opacity="0.9">
+        <ellipse cx="0" cy="0" rx="16" ry="7" />
+        <ellipse cx="13" cy="-3" rx="11" ry="8" />
+        <ellipse cx="-12" cy="1" rx="9" ry="6" />
+      </g>
+      <g className="ps-cloud ps-cloud-b" fill="#ffffff" opacity="0.7">
+        <ellipse cx="0" cy="0" rx="13" ry="6" />
+        <ellipse cx="11" cy="-2" rx="9" ry="6" />
+      </g>
+      <path d="M0 104 L34 88 L70 100 L108 82 L150 98 L192 84 L232 98 L268 86 L320 102 L320 150 L0 150 Z" fill="url(#psHill)" />
+      <rect x="16" y="104" width="4" height="20" fill="#8aa898" />
+      <circle cx="18" cy="100" r="11" fill="#6fa98c" />
+      <rect x="294" y="106" width="4" height="18" fill="#8aa898" />
+      <circle cx="296" cy="102" r="9" fill="#7fb497" />
+
+      <rect x="118" y="52" width="56" height="76" rx="3" fill="#fdfefd" stroke="#d9e7df" />
+      <rect x="118" y="52" width="56" height="7" rx="3" fill="#3c8a6d" />
+      {[60, 74, 88, 102].map((y) =>
+        [126, 142, 158].map((x) => (
+          <rect key={`${x}-${y}`} className="ps-window" x={x} y={y} width="10" height="9" rx="1.5" fill="#b9d8c8" />
+        )),
+      )}
+
+      <rect x="40" y="78" width="58" height="50" fill="#fdfefd" stroke="#d9e7df" />
+      <path d="M34 80 L69 50 L104 80 Z" fill="#2f7f63" />
+      {[48, 62, 76].map((x) => (
+        <rect key={x} className="ps-window" x={x} y={90} width="10" height="12" rx="1.5" fill="#f6cd86" />
+      ))}
+      <rect x="64" y="110" width="12" height="18" rx="1.5" fill="#3c8a6d" />
+
+      <rect x="192" y="86" width="76" height="42" fill="#fdfefd" stroke="#d9e7df" />
+      <path d="M186 88 L230 58 L274 88 Z" fill="#37876b" />
+      {[200, 218, 236, 254].map((x) => (
+        <rect key={x} className="ps-window" x={x} y={96} width="12" height="11" rx="1.5" fill="#b9d8c8" />
+      ))}
+      <rect x="222" y="114" width="14" height="14" rx="1.5" fill="#3c8a6d" />
+
+      <rect y="126" width="320" height="24" fill="#dcebe2" />
+    </svg>
+  );
+}
+
+function AssetCard({ title, meta, share, headerStyle, watermark, scene, metrics, extra, footer, className }: {
+  title: string;
+  meta?: React.ReactNode;
+  share?: number;
+  headerStyle?: React.CSSProperties;
+  watermark?: React.ReactNode;
+  scene?: React.ReactNode;
+  metrics: { label: string; value: string; tone?: string }[];
+  extra?: React.ReactNode;
+  footer?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <article className={`asset-card${className ? ` ${className}` : ""}`}>
+      <div className="asset-card-header" style={headerStyle}>
+        {scene}
+        {watermark && <span className="asset-header-watermark">{watermark}</span>}
+        <div className="asset-img-overlay" />
+        <div className="asset-header-content">
+          <div>
+            <h3>{title}</h3>
+            {meta && <div className="asset-meta-chips">{meta}</div>}
+          </div>
+          {typeof share === "number" && (
+            <div className="asset-share-badge">{Math.round(share)}%</div>
+          )}
+        </div>
+      </div>
+      <div className="asset-card-body">
+        <div className="asset-metrics-row">
+          {metrics.map((metric) => (
+            <div key={metric.label}>
+              <small>{metric.label}</small>
+              <strong className={metric.tone || ""}>{metric.value}</strong>
+            </div>
+          ))}
+        </div>
+        {extra}
+        {footer && <div className="asset-footer-row">{footer}</div>}
+      </div>
+    </article>
+  );
+}
+
+function AssetsView({ properties, deposits, metals, metalRates, investments, totalSB, debts, loans }: {
   properties: AnyRecord[];
   deposits: AnyRecord;
   metals: AnyRecord[];
   metalRates: AnyRecord;
+  investments: AnyRecord[];
+  totalSB: number;
   debts: AnyRecord[];
   loans: AnyRecord[];
-  totalInvested: number;
 }) {
-  const assetRows = [
-    ...properties.filter((item) => !item.loanInProgress).map((item) => ({ name: item.name, type: "Property", value: Number(item.totalSqft || 0) * Number(item.currentRatePerSqft || 0) })),
-    ...(deposits.fds || []).map((item: AnyRecord) => ({ name: item.bankName, type: "Fixed deposit", value: Number(item.investedAmount || 0) })),
-    ...(deposits.epf ? [{ name: "EPF / PPF", type: "Retirement", value: Number(deposits.epf.totalAccumulated || 0) }] : []),
-    ...(totalInvested > 0 ? [{ name: "Market Investments", type: "Equities / MFs", value: totalInvested }] : []),
-    ...metals.map((item) => ({ name: item.name || item.type, type: item.type, value: Number(item.weight || 0) * Number(item.type === "Gold 22K" ? metalRates.gold22k : item.type === "Gold 24K" ? metalRates.gold24k : item.type === "Silver" ? metalRates.silver : metalRates.platinum || 0) })),
-  ].sort((a, b) => b.value - a.value);
+  const fds: AnyRecord[] = deposits.fds || [];
+  const otherSavings: AnyRecord[] = deposits.otherSavings || [];
+  const epf = deposits.epf || null;
 
-  const debtValue = debts.filter((item) => item.type === "owe").reduce((sum, item) => sum + Number(item.amount || 0), 0) + loans.reduce((sum, item) => sum + Number(item.totalOutstanding || 0), 0);
+  const activeProperties = properties.filter((item) => !item.loanInProgress);
+  const excludedProperties = properties.length - activeProperties.length;
+  const propertyValue = activeProperties.reduce((sum, item) => sum + Number(item.totalSqft || 0) * Number(item.currentRatePerSqft || 0), 0);
+  const propertyPurchase = activeProperties.reduce((sum, item) => sum + Number(item.totalSqft || 0) * Number(item.purchaseRatePerSqft || 0), 0);
+  const propertySqft = activeProperties.reduce((sum, item) => sum + Number(item.totalSqft || 0), 0);
+  const propertyGain = propertyValue - propertyPurchase;
+  const propertyGainPct = propertyPurchase > 0 ? (propertyGain / propertyPurchase) * 100 : 0;
+
+  const totalFD = fds.reduce((sum, fd) => sum + Number(fd.investedAmount || 0), 0);
+  const fdMaturityValue = fds.reduce((sum, fd) => sum + Number(fd.maturityAmount || 0), 0);
+  const fdLocked = fds.filter((fd) => fd.isLockedIn).reduce((sum, fd) => sum + Number(fd.investedAmount || 0), 0);
+  const fdWeightedRate = totalFD > 0
+    ? fds.reduce((sum, fd) => sum + Number(fd.rateOfInterest || 0) * Number(fd.investedAmount || 0), 0) / totalFD
+    : 0;
+  const nextFD = [...fds]
+    .filter((fd) => fd.maturityDate)
+    .sort((a, b) => String(a.maturityDate).localeCompare(String(b.maturityDate)))[0];
+
+  const otherSavingsTotal = otherSavings.reduce((sum, item) => sum + Number(item.totalAmount || 0), 0);
+  const cashAndBank = totalSB + otherSavingsTotal;
+  const cashTotal = cashAndBank + totalFD;
+  const totalEPF = Number(epf?.totalAccumulated || 0);
+
+  const rateFor = (type: string) => Number(
+    type === "Gold 22K" ? metalRates.gold22k
+      : type === "Gold 24K" ? metalRates.gold24k
+        : type === "Silver" ? metalRates.silver
+          : metalRates.platinum || 0,
+  );
+
+  const metalGroups = METAL_ORDER.map((type) => {
+    const items = metals.filter((item) => (item.type || "Gold 22K") === type);
+    const weight = items.reduce((sum, item) => sum + Number(item.weight || 0), 0);
+    const purchased = items.reduce((sum, item) => sum + Number(item.purchasedValue || 0), 0);
+    const rate = rateFor(type);
+    const value = weight * rate;
+    const gain = value - purchased;
+    const gainPct = purchased > 0 ? (gain / purchased) * 100 : 0;
+    return { type, meta: METAL_META[type], items, weight, purchased, rate, value, gain, gainPct };
+  }).filter((group) => group.items.length > 0);
+  const metalsTotal = metalGroups.reduce((sum, group) => sum + group.value, 0);
+
+  const marketCurrent = investments.reduce((sum, item) => sum + Number(item.currentValue || 0), 0);
+  const marketInvested = investments.reduce((sum, item) => sum + Number(item.invested || 0), 0);
+  const marketGain = marketCurrent - marketInvested;
+  const marketGainPct = marketInvested > 0 ? (marketGain / marketInvested) * 100 : 0;
+  const topHoldings = [...investments].sort((a, b) => Number(b.currentValue || 0) - Number(a.currentValue || 0)).slice(0, 3);
+
+  const totalAssets = cashTotal + metalsTotal + propertyValue + totalEPF + marketCurrent;
+  const liabilities = debts.filter((item) => item.type === "owe").reduce((sum, item) => sum + Number(item.amount || 0), 0)
+    + loans.reduce((sum, item) => sum + Number(item.totalOutstanding || 0), 0);
+  const netWorth = totalAssets - liabilities;
+  const shareOf = (value: number) => (totalAssets > 0 ? (value / totalAssets) * 100 : 0);
+  const gramLabel = (weight: number) => `${Number(weight.toFixed(2)).toLocaleString("en-IN")} g`;
 
   return (
     <div className="view-stack">
-      <MetricCard label="Tracked liabilities" value={currency(debtValue)} icon={Landmark} tone="rose" />
-      <Panel title="Assets overview" subtitle={`${assetRows.length} tracked records`}>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Asset</th><th>Type</th><th>Current value</th></tr>
-            </thead>
-            <tbody>
-              {assetRows.map((row, index) => (
-                <tr key={`${row.type}-${row.name}-${index}`}>
-                  <td className="primary-cell">{row.name}</td>
-                  <td>{row.type}</td>
-                  <td>{currency(row.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!assetRows.length && <EmptyState message="No assets in the synced snapshot." />}
+      <section className="metric-grid">
+        <MetricCard
+          label="Total cash"
+          value={currency(cashTotal)}
+          icon={Banknote}
+          tone="blue"
+          note={`SB ${currency(totalSB)} · FDs ${currency(totalFD)}`}
+        />
+        <MetricCard
+          label="Metals"
+          value={currency(metalsTotal)}
+          icon={Coins}
+          tone="peach"
+          note="Gold, silver & platinum clubbed"
+        />
+        <MetricCard
+          label="Immovables"
+          value={currency(propertyValue)}
+          icon={Building2}
+          tone="mint"
+          note={`${activeProperties.length} properties · ${propertySqft.toLocaleString("en-IN")} sqft`}
+        />
+        <MetricCard
+          label="Total assets"
+          value={currency(totalAssets)}
+          icon={Landmark}
+          tone="lavender"
+          note={liabilities > 0 ? `Net ${currency(netWorth)} after ${currency(liabilities)} liabilities` : "No tracked liabilities"}
+        />
+      </section>
+
+      <Panel
+        title="Cash & deposits"
+        subtitle="Savings bank balances, fixed deposits and other savings"
+        action={<span className="segment-total">{currency(cashTotal)}</span>}
+      >
+        {cashTotal > 0 ? (
+          <div className="asset-card-grid">
+            {cashAndBank > 0 && (
+              <AssetCard
+                title="Cash & bank"
+                meta={(
+                  <>
+                    <span><Wallet size={10} /> Savings bank</span>
+                    {otherSavings.length > 0 && <span>{otherSavings.length} other savings</span>}
+                  </>
+                )}
+                headerStyle={{ background: "linear-gradient(135deg, #1f6f8b, #37a394)" }}
+                watermark={<Banknote size={96} strokeWidth={1.3} />}
+                share={shareOf(cashAndBank)}
+                metrics={[
+                  { label: "Savings bank", value: currency(totalSB) },
+                  { label: "Other savings", value: currency(otherSavingsTotal) },
+                  { label: "Liquid cash", value: currency(cashAndBank) },
+                ]}
+                extra={otherSavings.length > 0 ? (
+                  <div className="asset-chip-row">
+                    {otherSavings.map((item) => (
+                      <span key={item.id || item.name} className="asset-chip">
+                        {item.name} <b>{currency(item.totalAmount)}</b>
+                      </span>
+                    ))}
+                  </div>
+                ) : undefined}
+                footer={(
+                  <>
+                    <span>Tracking-fund balance</span>
+                    <span className="asset-note">Available now</span>
+                  </>
+                )}
+              />
+            )}
+
+            {fds.length > 0 && (
+              <AssetCard
+                title="Fixed deposits"
+                meta={(
+                  <>
+                    <span><Landmark size={10} /> {fds.length} {fds.length === 1 ? "deposit" : "deposits"}</span>
+                    {fdWeightedRate > 0 && <span>{fdWeightedRate.toFixed(2)}% avg</span>}
+                  </>
+                )}
+                headerStyle={{ background: "linear-gradient(135deg, #9a6224, #d5a25c)" }}
+                watermark={<Landmark size={96} strokeWidth={1.3} />}
+                share={shareOf(totalFD)}
+                metrics={[
+                  { label: "Invested", value: currency(totalFD) },
+                  { label: "Maturity value", value: currency(fdMaturityValue) },
+                  { label: "Locked-in", value: currency(fdLocked) },
+                ]}
+                footer={(
+                  <>
+                    <span>{nextFD ? `Next maturity ${formatDateLabel(String(nextFD.maturityDate))}` : "No maturity date set"}</span>
+                    <span className="asset-note">{fds.length} active</span>
+                  </>
+                )}
+              />
+            )}
+          </div>
+        ) : (
+          <EmptyState message="No cash or deposit balances in this snapshot." />
+        )}
+      </Panel>
+
+      <Panel
+        title="Precious metals"
+        subtitle="Physical holdings valued at the latest stored rates"
+        action={<span className="segment-total">{currency(metalsTotal)}</span>}
+      >
+        {metalGroups.length > 0 ? (
+          <div className="asset-card-grid">
+            {metalGroups.map((group) => {
+              const MetalIcon = group.meta.icon;
+              const isGain = group.gain >= 0;
+              return (
+                <AssetCard
+                  key={group.type}
+                  title={group.meta.label}
+                  meta={(
+                    <>
+                      <span><Coins size={10} /> {gramLabel(group.weight)}</span>
+                      <span>{group.items.length} {group.items.length === 1 ? "item" : "items"}</span>
+                    </>
+                  )}
+                  headerStyle={{ background: `linear-gradient(135deg, ${group.meta.from}, ${group.meta.to})` }}
+                  watermark={<MetalIcon size={96} strokeWidth={1.3} />}
+                  share={shareOf(group.value)}
+                  metrics={[
+                    { label: "Weight", value: gramLabel(group.weight) },
+                    { label: "Rate / gram", value: currency(group.rate) },
+                    { label: "Current value", value: currency(group.value) },
+                  ]}
+                  extra={group.items.length > 1 ? (
+                    <div className="asset-chip-row">
+                      {group.items.slice(0, 4).map((item) => (
+                        <span key={item.id || item.name} className="asset-chip">
+                          {item.name || group.meta.label} <b>{gramLabel(Number(item.weight || 0))}</b>
+                        </span>
+                      ))}
+                    </div>
+                  ) : undefined}
+                  footer={(
+                    <>
+                      <span>Purchased {currency(group.purchased)}</span>
+                      <span className={isGain ? "text-emerald" : "text-rose"}>
+                        {isGain ? "+" : ""}{currency(group.gain)} ({group.gainPct.toFixed(1)}%)
+                      </span>
+                    </>
+                  )}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState message="No precious metals recorded in this snapshot." />
+        )}
+      </Panel>
+
+      <Panel
+        title="Immovables"
+        subtitle="Properties clubbed into a single holding at current valuation"
+        action={<span className="segment-total">{currency(propertyValue)}</span>}
+      >
+        {activeProperties.length > 0 ? (
+          <div className="asset-card-grid">
+            <AssetCard
+              className="span-2"
+              title="Properties"
+              meta={(
+                <>
+                  <span><Building2 size={10} /> {activeProperties.length} {activeProperties.length === 1 ? "property" : "properties"}</span>
+                  <span>{propertySqft.toLocaleString("en-IN")} sqft</span>
+                  {excludedProperties > 0 && <span>{excludedProperties} excluded</span>}
+                </>
+              )}
+              scene={<PropertyScene />}
+              share={shareOf(propertyValue)}
+              metrics={[
+                { label: "Current valuation", value: currency(propertyValue) },
+                { label: "Purchase value", value: currency(propertyPurchase) },
+                {
+                  label: "Appreciation",
+                  value: `${propertyGain >= 0 ? "+" : ""}${currency(propertyGain)} (${propertyGainPct.toFixed(1)}%)`,
+                  tone: propertyGain >= 0 ? "text-emerald" : "text-rose",
+                },
+              ]}
+              extra={(
+                <div className="asset-chip-row">
+                  {activeProperties.map((item) => (
+                    <span key={item.id || item.name} className="asset-chip">
+                      {item.name} <b>{currency(Number(item.totalSqft || 0) * Number(item.currentRatePerSqft || 0))}</b>
+                    </span>
+                  ))}
+                </div>
+              )}
+              footer={(
+                <>
+                  <span>{propertySqft.toLocaleString("en-IN")} sqft tracked</span>
+                  <span className="asset-note">
+                    {excludedProperties > 0 ? `${excludedProperties} loan-linked excluded` : "All properties counted"}
+                  </span>
+                </>
+              )}
+            />
+          </div>
+        ) : (
+          <EmptyState message="No properties recorded in this snapshot." />
+        )}
+      </Panel>
+
+      <Panel
+        title="Retirement & market"
+        subtitle="Provident fund accumulation and live portfolio value"
+        action={<span className="segment-total">{currency(totalEPF + marketCurrent)}</span>}
+      >
+        {totalEPF > 0 || investments.length > 0 ? (
+          <div className="asset-card-grid">
+            {totalEPF > 0 && (
+              <AssetCard
+                title="EPF / PF"
+                meta={(
+                  <>
+                    <span><ShieldCheck size={10} /> Provident fund</span>
+                    <span>{epf?.isLockedIn ? "Locked" : "Unlocked"}</span>
+                  </>
+                )}
+                headerStyle={{ background: "linear-gradient(135deg, #1f7a5c, #47b489)" }}
+                watermark={<ShieldCheck size={96} strokeWidth={1.3} />}
+                share={shareOf(totalEPF)}
+                metrics={[
+                  { label: "Accumulated", value: currency(totalEPF) },
+                  { label: "Lock-in", value: epf?.isLockedIn ? currency(totalEPF) : "—" },
+                  { label: "Updated", value: epf?.lastUpdated ? formatDateLabel(String(epf.lastUpdated)) : "—" },
+                ]}
+                footer={(
+                  <>
+                    <span>Retirement corpus</span>
+                    <span className="asset-note">{epf?.isLockedIn ? "Locked until retirement" : "Available balance"}</span>
+                  </>
+                )}
+              />
+            )}
+
+            {investments.length > 0 && (
+              <AssetCard
+                title="Market investments"
+                meta={(
+                  <>
+                    <span><TrendingUp size={10} /> {investments.length} profiles</span>
+                    <span>{investments.filter((item) => item.isUS).length > 0 ? "India + US" : "India"}</span>
+                  </>
+                )}
+                headerStyle={{ background: "linear-gradient(135deg, #3b5fa8, #6b8fd6)" }}
+                watermark={<TrendingUp size={96} strokeWidth={1.3} />}
+                share={shareOf(marketCurrent)}
+                metrics={[
+                  { label: "Invested", value: currency(marketInvested) },
+                  { label: "Current value", value: currency(marketCurrent) },
+                  {
+                    label: "Gain / loss",
+                    value: `${marketGain >= 0 ? "+" : ""}${currency(marketGain)} (${marketGainPct.toFixed(1)}%)`,
+                    tone: marketGain >= 0 ? "text-emerald" : "text-rose",
+                  },
+                ]}
+                extra={topHoldings.length > 0 ? (
+                  <div className="asset-chip-row">
+                    {topHoldings.map((item) => (
+                      <span key={item.id || item.name} className="asset-chip">
+                        {item.name} <b>{currency(item.currentValue)}</b>
+                      </span>
+                    ))}
+                  </div>
+                ) : undefined}
+                footer={(
+                  <>
+                    <span>Equity · mutual funds · crypto</span>
+                    <span className="asset-note">{investments.length} live profiles</span>
+                  </>
+                )}
+              />
+            )}
+          </div>
+        ) : (
+          <EmptyState message="No retirement or market investments in this snapshot." />
+        )}
       </Panel>
     </div>
   );
