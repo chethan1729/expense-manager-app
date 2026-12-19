@@ -21,6 +21,9 @@ export interface InsurancePolicy {
   image?: string;
   documentsUrl?: string;
   appWebsiteUrl?: string;
+  phoneNumber?: string;
+  primaryInsuredId?: string;
+  coveredDependentIds: string[];
   sumInsured: number;
   monthlyPremium: number;
   benefits: string[];

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Check, ExternalLink, FolderOpen, HeartPulse, Image as ImageIcon, Plus, Shield, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, FolderOpen, HeartPulse, Image as ImageIcon, Phone, Plus, Shield, Trash2, UserRound, X } from "lucide-react";
 import { useInsurance, INSURANCE_TYPES, type InsurancePolicy, type InsuranceType } from "@/hooks/useInsurance";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { ProfileData } from "@/hooks/useProfile";
 
 type InsuranceForm = Omit<InsurancePolicy, "id">;
 
@@ -16,6 +17,9 @@ const emptyForm = (): InsuranceForm => ({
   image: "",
   documentsUrl: "",
   appWebsiteUrl: "",
+  phoneNumber: "",
+  primaryInsuredId: "",
+  coveredDependentIds: [],
   sumInsured: 0,
   monthlyPremium: 0,
   benefits: [],
@@ -24,6 +28,7 @@ const emptyForm = (): InsuranceForm => ({
 interface InsurancePageProps extends ReturnType<typeof useInsurance> {
   benefitsPolicyId: string | null;
   onShowBenefits: (id: string) => void;
+  profile: ProfileData;
 }
 
 export function InsurancePage({
@@ -33,6 +38,7 @@ export function InsurancePage({
   deletePolicy,
   benefitsPolicyId,
   onShowBenefits,
+  profile,
 }: InsurancePageProps) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -42,8 +48,26 @@ export function InsurancePage({
   const benefitsPolicy = policies.find((policy) => policy.id === benefitsPolicyId);
   const filteredPolicies = typeFilter === "all" ? policies : policies.filter((policy) => policy.type === typeFilter);
 
+  const getPersonName = (id?: string) => {
+    if (!id || id === "primary") return profile.name || "Primary insured";
+    return profile.dependents.find((dependent) => dependent.id === id)?.name || "";
+  };
+
+  const getCoverageSummary = (policy: InsurancePolicy) => {
+    const primaryId = policy.primaryInsuredId || (profile.name ? "primary" : "");
+    const primaryName = getPersonName(primaryId);
+    const covered = (policy.coveredDependentIds || [])
+      .map((id) => profile.dependents.find((dependent) => dependent.id === id))
+      .filter((dependent): dependent is { id: string; name: string; type: "Wife" | "Father" | "Mother" | "Child" } => Boolean(dependent));
+
+    if (!primaryName || primaryName === "Primary insured") return "";
+    if (!covered.length) return `Insured for ${primaryName} (Primary)`;
+    const dependentNames = covered.map((dependent) => `${dependent.name} (${dependent.type})`).join(" and ");
+    return `Insured for ${primaryName} (Primary) and ${dependentNames}`;
+  };
+
   const resetForm = () => {
-    setForm(emptyForm());
+    setForm({ ...emptyForm(), primaryInsuredId: profile.name ? "primary" : "" });
     setBenefitDraft("");
   };
 
@@ -71,7 +95,10 @@ export function InsurancePage({
       image: policy.image || "",
       documentsUrl: policy.documentsUrl || "",
       appWebsiteUrl: policy.appWebsiteUrl || "",
-      benefits: [...policy.benefits],
+      phoneNumber: policy.phoneNumber || "",
+      primaryInsuredId: policy.primaryInsuredId || (profile.name ? "primary" : ""),
+      coveredDependentIds: [...(policy.coveredDependentIds || [])],
+      benefits: [...(policy.benefits || [])],
     });
   };
 
@@ -82,6 +109,7 @@ export function InsurancePage({
       description: form.description.trim(),
       documentsUrl: form.documentsUrl.trim() || undefined,
       appWebsiteUrl: form.appWebsiteUrl?.trim() || undefined,
+      phoneNumber: form.phoneNumber?.trim() || undefined,
       image: form.image || undefined,
     };
     if (!policy.name) return;
@@ -154,6 +182,50 @@ export function InsurancePage({
         <Input id="insurance-app-website" type="url" value={form.appWebsiteUrl || ""} onChange={(event) => setForm({ ...form, appWebsiteUrl: event.target.value })} placeholder="https://..." />
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Primary insured</label>
+          <Select value={form.primaryInsuredId || "none"} onValueChange={(id) => setForm({ ...form, primaryInsuredId: id === "none" ? "" : id })}>
+            <SelectTrigger aria-label="Primary insured"><SelectValue placeholder="Select primary insured" /></SelectTrigger>
+            <SelectContent>
+              {!profile.name && <SelectItem value="none">Not configured</SelectItem>}
+              {profile.name && <SelectItem value="primary">{profile.name} (Primary)</SelectItem>}
+              {profile.dependents.map((dependent) => <SelectItem key={dependent.id} value={dependent.id}>{dependent.name} ({dependent.type})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="insurance-phone">Phone number</label>
+          <Input id="insurance-phone" type="tel" value={form.phoneNumber || ""} onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })} placeholder="Insurance helpline or customer number" />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-xs font-medium text-muted-foreground">Covered dependents</label>
+        {profile.dependents.length ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {profile.dependents.map((dependent) => (
+              <label key={dependent.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.coveredDependentIds.includes(dependent.id)}
+                  onChange={(event) => setForm({
+                    ...form,
+                    coveredDependentIds: event.target.checked
+                      ? [...form.coveredDependentIds, dependent.id]
+                      : form.coveredDependentIds.filter((id) => id !== dependent.id),
+                  })}
+                  className="rounded border-input"
+                />
+                <span>{dependent.name} <span className="text-muted-foreground">({dependent.type})</span></span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">Add dependents in Profile to select coverage.</p>
+        )}
+      </div>
+
       <div className="space-y-2">
         <label className="text-xs font-medium text-muted-foreground" htmlFor="insurance-benefit">Benefits</label>
         <div className="flex gap-2">
@@ -202,11 +274,13 @@ export function InsurancePage({
             <h2 className="font-heading text-lg font-semibold">{benefitsPolicy.name} benefits</h2>
           </div>
         </div>
-        {benefitsPolicy.benefits.length ? (
-          <ul className="divide-y rounded-md border bg-card">
-            {benefitsPolicy.benefits.map((benefit, index) => <li key={`${benefit}-${index}`} className="flex items-start gap-3 p-4 text-sm"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{benefit}</span></li>)}
-          </ul>
-        ) : (
+        <ul className="divide-y rounded-md border bg-card">
+          {getCoverageSummary(benefitsPolicy) && (
+            <li className="flex items-start gap-3 p-4 text-sm"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{getCoverageSummary(benefitsPolicy)}</span></li>
+          )}
+          {(benefitsPolicy.benefits || []).map((benefit, index) => <li key={`${benefit}-${index}`} className="flex items-start gap-3 p-4 text-sm"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{benefit}</span></li>)}
+        </ul>
+        {(benefitsPolicy.benefits || []).length === 0 && !getCoverageSummary(benefitsPolicy) && (
           <div className="rounded-md border border-dashed py-10 text-center text-sm text-muted-foreground">No benefits have been added to this policy yet.</div>
         )}
       </section>
@@ -264,9 +338,12 @@ export function InsurancePage({
                 </div>
               </div>
               {policy.description && (
-                <p className="rounded-lg border border-dotted border-border/80 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                <p className="whitespace-pre-line rounded-lg border border-dotted border-border/80 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                   {policy.description}
                 </p>
+              )}
+              {policy.phoneNumber && (
+                <p className="flex items-center gap-1.5 text-xs font-medium text-foreground"><Phone className="h-3.5 w-3.5 text-primary" /><a href={`tel:${policy.phoneNumber}`} onClick={(event) => event.stopPropagation()} className="hover:underline">{policy.phoneNumber}</a></p>
               )}
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 {policy.documentsUrl && (

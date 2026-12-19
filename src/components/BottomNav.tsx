@@ -1,4 +1,4 @@
-import { Home, Wallet, HandCoins } from "lucide-react";
+import { Home, Wallet, HandCoins, UserRound } from "lucide-react";
 
 interface BottomNavProps {
   activeTab: string;
@@ -9,6 +9,7 @@ const tabs = [
   { id: "main", label: "Home", icon: Home },
   { id: "expenses", label: "Expenses", icon: Wallet },
   { id: "debt", label: "Debt", icon: HandCoins },
+  { id: "profile", label: "Profile", icon: UserRound },
 ];
 
 export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {

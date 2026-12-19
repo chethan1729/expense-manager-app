@@ -19,6 +19,8 @@ import { MainMenu } from "@/components/MainMenu";
 import { PropertiesPage } from "@/components/PropertiesPage";
 import { InsurancePage } from "@/components/InsurancePage";
 import { useInsurance } from "@/hooks/useInsurance";
+import { ProfilePage } from "@/components/ProfilePage";
+import { useProfile } from "@/hooks/useProfile";
 import { GoalsPage } from "@/components/GoalsPage";
 import { ReportsPage } from "@/components/ReportsPage";
 import { DebtPage } from "@/components/DebtPage";
@@ -43,6 +45,7 @@ const Index = () => {
   const fundManager = useFundManager();
   const propertiesHook = useProperties();
   const insuranceHook = useInsurance();
+  const profileHook = useProfile();
   const debtsHook = useDebts();
   const metalsHook = usePreciousMetals();
   const goalsHook = useGoals();
@@ -98,13 +101,14 @@ const Index = () => {
   const [debtNavigationKey, setDebtNavigationKey] = useState(0);
 
   const isHydrated = !fundLoading && !propertiesLoading && !debtsLoading
-    && !insuranceHook.loading && !depositsHook.loading && !goalsHook.loading && !transactionsHook.loading;
+    && !insuranceHook.loading && !profileHook.loading && !depositsHook.loading && !goalsHook.loading && !transactionsHook.loading;
 
   const syncSnapshotRevision = useMemo(() => ({
     monthlyData,
     transactions,
     properties: propertiesHook.properties,
     insurance: insuranceHook.policies,
+    profile: profileHook.profile,
     debts,
     loans: debtsHook.loans,
     deposits: depositsHook.data,
@@ -120,6 +124,7 @@ const Index = () => {
     transactions,
     propertiesHook.properties,
     insuranceHook.policies,
+    profileHook.profile,
     debts,
     debtsHook.loans,
     depositsHook.data,
@@ -408,6 +413,7 @@ const Index = () => {
             </button>
             <InsurancePage
               {...insuranceHook}
+              profile={profileHook.profile}
               benefitsPolicyId={insuranceBenefitsId}
               onShowBenefits={setInsuranceBenefitsId}
             />
@@ -636,6 +642,10 @@ const Index = () => {
       return <DebtPage key={debtNavigationKey} {...debtsHook} />;
     }
 
+    if (activeTab === "profile") {
+      return <ProfilePage {...profileHook} />;
+    }
+
     // Expense manager tab
     if (isDashboard) {
       return (
@@ -775,7 +785,7 @@ const Index = () => {
         </header>
       )}
 
-      {(activeTab === "main" || activeTab === "debt") && (
+      {(activeTab === "main" || activeTab === "debt" || activeTab === "profile") && (
         <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b px-4 py-4 safe-area-pt">
           <div className="max-w-lg mx-auto flex items-center gap-3">
             <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0 overflow-hidden">
@@ -790,7 +800,7 @@ const Index = () => {
                 mainMenuPage === "insurance" ? "Insurance" :
                 mainMenuPage === "wife-investments" ? "Wife's Investments" :
                 mainMenuPage ? mainMenuPage.charAt(0).toUpperCase() + mainMenuPage.slice(1) : "Finance Hub"
-              ) : "Debt Manager"}
+              ) : activeTab === "debt" ? "Debt Manager" : "Profile"}
             </h1>
           </div>
         </header>
