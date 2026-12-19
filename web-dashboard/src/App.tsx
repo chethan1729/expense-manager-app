@@ -3,9 +3,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bitcoin, Building2, Calendar, CalendarDays,
   ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Coins,
-  Eye, FolderOpen, Gem, HandCoins, Landmark, Layers, LayoutGrid, List,
-  Lock, LockKeyhole, LogOut, MapPin, PiggyBank, PieChart as PieIcon, RefreshCw,
-  ShieldCheck, Target, TrendingDown, TrendingUp, Wallet, X, AlertCircle,
+  ExternalLink, Eye, FolderOpen, Gem, HandCoins, HeartPulse, Landmark, Layers, LayoutGrid, List,
+  Lock, LockKeyhole, LogOut, MapPin, Phone, PiggyBank, PieChart as PieIcon, RefreshCw,
+  ShieldCheck, Target, TrendingDown, TrendingUp, UserRound, UsersRound, Wallet, X, AlertCircle,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie,
@@ -22,7 +22,7 @@ type Snapshot = {
 type Section = { id: string; name: string; budget?: number; expenses?: AnyRecord[]; investmentItems?: AnyRecord[] };
 type Transaction = { id: string; date: string; fundId: string; amount: number; description?: string; paymentMode?: string };
 
-type View = "Overview" | "Spending" | "Investments" | "Goals" | "Debts" | "Properties" | "Availability" | "Savings" | "Assets";
+type View = "Overview" | "Spending" | "Investments" | "Goals" | "Debts" | "Properties" | "Insurance" | "Profile" | "Availability" | "Savings" | "Assets";
 const NAVIGATION: { name: View; icon: typeof Activity; label: string }[] = [
   { name: "Overview", icon: Activity, label: "Overview" },
   { name: "Spending", icon: Wallet, label: "Spending" },
@@ -31,6 +31,8 @@ const NAVIGATION: { name: View; icon: typeof Activity; label: string }[] = [
   { name: "Goals", icon: Target, label: "Goals" },
   { name: "Debts", icon: Landmark, label: "Debts & Loans" },
   { name: "Properties", icon: Building2, label: "Properties" },
+  { name: "Insurance", icon: HeartPulse, label: "Insurance" },
+  { name: "Profile", icon: UserRound, label: "Profile" },
   { name: "Availability", icon: PieIcon, label: "Availability" },
   { name: "Assets", icon: CircleDollarSign, label: "Assets" },
 ];
@@ -222,6 +224,10 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
   const monthlyData = getData<Record<string, AnyRecord>>(preferences, MONTHLY_DATA_KEY, localStore);
   const transactionsByMonth = getData<Record<string, Transaction[]>>(preferences, TRANSACTIONS_KEY, localStore);
   const properties = getData<AnyRecord[]>(preferences, "expense-manager-properties", localStore);
+  const insuranceData = getData<AnyRecord[]>(preferences, "expense-manager-insurance", localStore);
+  const insurance = Array.isArray(insuranceData) ? insuranceData : [];
+  const profileData = getData<AnyRecord>(preferences, "expense-manager-profile", localStore);
+  const profile = profileData && typeof profileData === "object" ? profileData : { name: "", dependents: [] };
   const deposits = getData<AnyRecord>(preferences, "expense-manager-deposits-v1", localStore);
   const goals = getData<AnyRecord[]>(preferences, "expense-manager-goals", localStore);
   const debts = getData<AnyRecord[]>(preferences, "expense-manager-debts", localStore);
@@ -430,6 +436,8 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
         {view === "Goals" && <GoalsView goals={fundedGoals} investments={investments} wifeInvestments={wifeInvestments} />}
         {view === "Debts" && <DebtsView debts={debts} loans={loans} />}
         {view === "Properties" && <PropertiesView properties={properties} />}
+        {view === "Insurance" && <InsuranceView policies={insurance} profile={profile} />}
+        {view === "Profile" && <ProfileView profile={profile} />}
         {view === "Availability" && <AvailabilityView totalSB={totalSBBalance} totalFD={totalFD} totalEPF={totalEPF} totalInvested={totalInvested} totalLockedIn={totalLockedIn} sections={sections} />}
         {view === "Savings" && <SavingsView deposits={deposits} />}
         {view === "Assets" && <AssetsView properties={properties} deposits={deposits} metals={metalItems} metalRates={metalRates} investments={investments} totalSB={totalSBBalance} debts={debts} loans={loans} />}
@@ -2157,7 +2165,173 @@ function PropertiesView({ properties }: { properties: AnyRecord[] }) {
 }
 
 // -------------------------------------------------------------
-// 6. CURRENT AVAILABILITY REPORT AS A SEPARATE SECTION
+// 6. PROFILE VIEW
+// -------------------------------------------------------------
+function ProfileView({ profile }: { profile: AnyRecord }) {
+  const dependents = Array.isArray(profile?.dependents) ? profile.dependents : [];
+
+  return (
+    <div className="view-stack">
+      <section className="metric-grid">
+        <MetricCard label="Profile" value={profile?.name || "Not configured"} icon={UserRound} tone="mint" />
+        <MetricCard label="Dependents" value={String(dependents.length)} icon={UsersRound} tone="lavender" />
+      </section>
+
+      <Panel title="My Profile" subtitle="Names and dependents configured in the app">
+        <div className="profile-view-grid">
+          <div className="profile-person-card">
+            <div className="profile-avatar-large"><UserRound size={22} /></div>
+            <div><small>Primary insured</small><strong>{profile?.name || "Not configured"}</strong></div>
+          </div>
+          <div className="profile-dependents-card">
+            <h3>Dependents</h3>
+            {dependents.length ? (
+              <div className="profile-dependent-list">
+                {dependents.map((dependent: AnyRecord) => (
+                  <div key={dependent.id} className="profile-dependent-row">
+                    <span className="profile-dependent-avatar"><UserRound size={14} /></span>
+                    <div><strong>{dependent.name}</strong><small>{dependent.type}</small></div>
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No dependents configured in this snapshot." />}
+          </div>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------
+// 7. INSURANCE VIEW WITH READ-ONLY POLICY DETAILS
+// -------------------------------------------------------------
+function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: AnyRecord }) {
+  const [typeFilter, setTypeFilter] = useState("All types");
+  const [selectedBenefits, setSelectedBenefits] = useState<AnyRecord | null>(null);
+
+  const types = ["All types", ...Array.from(new Set(policies.map((policy) => String(policy.type || "Other"))))];
+  const filteredPolicies = typeFilter === "All types" ? policies : policies.filter((policy) => policy.type === typeFilter);
+  const totalSumInsured = policies.reduce((sum, policy) => sum + Number(policy.sumInsured || 0), 0);
+  const totalMonthlyPremium = policies.reduce((sum, policy) => sum + Number(policy.monthlyPremium || 0), 0);
+  const totalBenefits = policies.reduce((sum, policy) => sum + (Array.isArray(policy.benefits) ? policy.benefits.length : 0), 0);
+
+  const getCoverageSummary = (policy: AnyRecord) => {
+    const dependents = Array.isArray(profile?.dependents) ? profile.dependents : [];
+    const primaryId = policy.primaryInsuredId || (profile?.name ? "primary" : "");
+    const primaryName = !primaryId || primaryId === "primary"
+      ? (profile?.name || "")
+      : dependents.find((dependent: AnyRecord) => dependent.id === primaryId)?.name || "";
+    const covered = (Array.isArray(policy.coveredDependentIds) ? policy.coveredDependentIds : [])
+      .map((id: string) => dependents.find((dependent: AnyRecord) => dependent.id === id))
+      .filter(Boolean);
+
+    if (!primaryName) return "";
+    if (!covered.length) return `Insured for ${primaryName} (Primary)`;
+    const coveredNames = covered.map((dependent: AnyRecord) => `${dependent.name} (${dependent.type})`).join(" and ");
+    return `Insured for ${primaryName} (Primary) and ${coveredNames}`;
+  };
+
+  if (selectedBenefits) {
+    const benefits = Array.isArray(selectedBenefits.benefits) ? selectedBenefits.benefits : [];
+    return (
+      <div className="view-stack">
+        <button className="insurance-back-button" onClick={() => setSelectedBenefits(null)}>
+          <ChevronLeft size={15} /> Back to Insurance
+        </button>
+        <Panel title={`${selectedBenefits.name || "Insurance"} benefits`} subtitle={selectedBenefits.type || "Insurance policy"}>
+          <div className="insurance-benefits-list">
+            {getCoverageSummary(selectedBenefits) && (
+              <div className="insurance-benefit-row">
+                <span className="insurance-benefit-check"><Check size={14} /></span>
+                <span>{getCoverageSummary(selectedBenefits)}</span>
+              </div>
+            )}
+            {benefits.map((benefit: string, index: number) => (
+                <div key={`${benefit}-${index}`} className="insurance-benefit-row">
+                  <span className="insurance-benefit-check"><Check size={14} /></span>
+                  <span>{benefit}</span>
+                </div>
+            ))}
+          </div>
+          {!benefits.length && !getCoverageSummary(selectedBenefits) && <EmptyState message="No benefits have been recorded for this policy." />}
+        </Panel>
+      </div>
+    );
+  }
+
+  return (
+    <div className="view-stack">
+      <section className="metric-grid">
+        <MetricCard label="Policies" value={String(policies.length)} icon={ShieldCheck} tone="mint" />
+        <MetricCard label="Total sum insured" value={currency(totalSumInsured)} icon={CircleDollarSign} tone="blue" />
+        <MetricCard label="Monthly premium" value={currency(totalMonthlyPremium)} icon={Wallet} tone="rose" />
+        <MetricCard label="Benefits listed" value={String(totalBenefits)} icon={HeartPulse} tone="lavender" />
+      </section>
+
+      <Panel
+        title="My Insurance"
+        subtitle="Insurance policies and coverage configured in the app"
+        action={
+          <select className="filter-select" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type">
+            {types.map((type) => <option key={type} value={type}>{type}</option>)}
+          </select>
+        }
+      >
+        <div className="properties-card-grid">
+          {filteredPolicies.map((policy) => (
+            <article key={policy.id} className="property-card insurance-card">
+              {policy.image ? (
+                <div className="property-img-wrap">
+                  <img src={policy.image} alt={policy.name || "Insurance policy"} className="property-img" />
+                  <div className="property-img-overlay" />
+                  <span className="insurance-type-badge">{policy.type || "Other"}</span>
+                  <div className="property-img-title"><h3>{policy.name}</h3></div>
+                </div>
+              ) : (
+                <div className="property-plain-header">
+                  <span className="insurance-type-badge insurance-type-badge-inline">{policy.type || "Other"}</span>
+                  <h3>{policy.name}</h3>
+                </div>
+              )}
+
+              <div className="property-card-body">
+                <div className="property-metrics-row insurance-metrics-row">
+                  <div><small>Sum insured</small><strong>{currency(Number(policy.sumInsured || 0))}</strong></div>
+                  <div><small>Monthly premium</small><strong>{currency(Number(policy.monthlyPremium || 0))}</strong></div>
+                  <div className="text-right"><small>Benefits</small><strong>{Array.isArray(policy.benefits) ? policy.benefits.length : 0}</strong></div>
+                </div>
+
+                {policy.description && <p className="insurance-description">{policy.description}</p>}
+                {policy.phoneNumber && <a href={`tel:${policy.phoneNumber}`} className="insurance-phone-link"><Phone size={13} /> {policy.phoneNumber}</a>}
+
+                <div className="property-links-row">
+                  {policy.documentsUrl && (
+                    <a href={policy.documentsUrl} target="_blank" rel="noopener noreferrer" className="prop-link-pill link-drive">
+                      <FolderOpen size={13} /> Documents
+                    </a>
+                  )}
+                  <button className="insurance-benefits-button" onClick={() => setSelectedBenefits(policy)}>
+                    <Eye size={13} /> Benefits ({Array.isArray(policy.benefits) ? policy.benefits.length : 0})
+                  </button>
+                  {policy.appWebsiteUrl && (
+                    <a href={policy.appWebsiteUrl} target="_blank" rel="noopener noreferrer" className="prop-link-pill link-drive">
+                      <ExternalLink size={13} /> Open App/Website
+                    </a>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        {!policies.length && <EmptyState message="No insurance policies recorded in this snapshot." />}
+        {policies.length > 0 && !filteredPolicies.length && <EmptyState message="No policies match this insurance type." />}
+      </Panel>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------
+// 7. CURRENT AVAILABILITY REPORT AS A SEPARATE SECTION
 // -------------------------------------------------------------
 function AvailabilityView({ totalSB, totalFD, totalEPF, totalInvested, totalLockedIn, sections }: {
   totalSB: number;

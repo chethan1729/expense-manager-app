@@ -389,6 +389,36 @@ tr:last-child td { border-bottom: 0; }
 .link-drive { background: #f0fdf4; color: #15803d; }
 .link-drive:hover { background: #dcfce7; }
 
+/* ---------------- INSURANCE SECTION ---------------- */
+.insurance-card { transition: border-color .15s ease, box-shadow .15s ease; }
+.insurance-card:hover { border-color: #b2d6c4; box-shadow: 0 10px 24px rgba(27, 74, 57, 0.08); }
+.insurance-type-badge { position: absolute; left: 14px; top: 12px; z-index: 2; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: #1f382e; font-size: 10px; font-weight: 800; }
+.insurance-type-badge-inline { position: static; display: inline-flex; width: fit-content; margin-bottom: 9px; background: #eef6f2; color: #17634f; }
+.insurance-metrics-row { grid-template-columns: repeat(3, 1fr); }
+.insurance-description { margin: 0; border: 1px dotted #cbd8d1; border-radius: 9px; background: #fafcfb; padding: 8px 10px; color: #6f8178; font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+.insurance-benefits-button { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 7px; background: #eff6ff; color: #1d4ed8; padding: 5px 10px; font-size: 10px; font-weight: 700; cursor: pointer; }
+.insurance-benefits-button:hover { background: #dbeafe; }
+.insurance-back-button { display: inline-flex; width: fit-content; align-items: center; gap: 5px; border: 0; background: transparent; color: #66786f; font-size: 12px; font-weight: 700; cursor: pointer; }
+.insurance-back-button:hover { color: #17634f; }
+.insurance-benefits-list { display: grid; gap: 8px; }
+.insurance-benefit-row { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border-bottom: 1px solid #edf1ee; font-size: 12px; color: #30473d; }
+.insurance-benefit-row:last-child { border-bottom: 0; }
+.insurance-benefit-check { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dcfce7; color: #15803d; }
+.insurance-phone-link { display: inline-flex; width: fit-content; align-items: center; gap: 5px; color: #17634f; font-size: 11px; font-weight: 700; text-decoration: none; }
+.profile-view-grid { display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+.profile-person-card { display: flex; align-items: center; gap: 12px; min-height: 110px; border: 1px solid #e7ede9; border-radius: 12px; background: #f8fbf9; padding: 16px; }
+.profile-avatar-large { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #e5f3ec; color: #17634f; }
+.profile-person-card small { display: block; color: #87948d; font-size: 9px; text-transform: uppercase; margin-bottom: 3px; }
+.profile-person-card strong { color: #1f382e; font-size: 13px; }
+.profile-dependents-card { border: 1px solid #e7ede9; border-radius: 12px; padding: 14px; }
+.profile-dependents-card h3 { margin: 0 0 10px; color: #1f382e; font: 800 13px 'Manrope', sans-serif; }
+.profile-dependent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.profile-dependent-row { display: flex; align-items: center; gap: 8px; border: 1px solid #edf1ee; border-radius: 9px; padding: 9px; }
+.profile-dependent-avatar { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: #f1ecf7; color: #8c78b4; }
+.profile-dependent-row strong, .profile-dependent-row small { display: block; }
+.profile-dependent-row strong { font-size: 11px; color: #30473d; }
+.profile-dependent-row small { margin-top: 2px; color: #87948d; font-size: 9px; }
+
 /* ---------------- AVAILABILITY SECTION ---------------- */
 .locked-in-notice { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 11px; font-weight: 600; }
 .fund-balance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
@@ -412,6 +442,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 @media (max-width: 680px) {
+  .profile-view-grid { grid-template-columns: 1fr; }
   .connect-shell { display: block; }
   .connect-panel { min-height: 100vh; width: min(460px, calc(100% - 40px)); padding: 36px 0; }
   .connect-panel h1 { font-size: 37px; }
