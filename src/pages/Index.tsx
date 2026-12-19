@@ -17,6 +17,8 @@ import { EmergencyFundView } from "@/components/EmergencyFundView";
 import { BottomNav } from "@/components/BottomNav";
 import { MainMenu } from "@/components/MainMenu";
 import { PropertiesPage } from "@/components/PropertiesPage";
+import { InsurancePage } from "@/components/InsurancePage";
+import { useInsurance } from "@/hooks/useInsurance";
 import { GoalsPage } from "@/components/GoalsPage";
 import { ReportsPage } from "@/components/ReportsPage";
 import { DebtPage } from "@/components/DebtPage";
@@ -40,6 +42,7 @@ import {
 const Index = () => {
   const fundManager = useFundManager();
   const propertiesHook = useProperties();
+  const insuranceHook = useInsurance();
   const debtsHook = useDebts();
   const metalsHook = usePreciousMetals();
   const goalsHook = useGoals();
@@ -91,15 +94,17 @@ const Index = () => {
 
   const [activeTab, setActiveTab] = useState("main");
   const [mainMenuPage, setMainMenuPage] = useState<string | null>(null);
+  const [insuranceBenefitsId, setInsuranceBenefitsId] = useState<string | null>(null);
   const [debtNavigationKey, setDebtNavigationKey] = useState(0);
 
   const isHydrated = !fundLoading && !propertiesLoading && !debtsLoading
-    && !depositsHook.loading && !goalsHook.loading && !transactionsHook.loading;
+    && !insuranceHook.loading && !depositsHook.loading && !goalsHook.loading && !transactionsHook.loading;
 
   const syncSnapshotRevision = useMemo(() => ({
     monthlyData,
     transactions,
     properties: propertiesHook.properties,
+    insurance: insuranceHook.policies,
     debts,
     loans: debtsHook.loans,
     deposits: depositsHook.data,
@@ -114,6 +119,7 @@ const Index = () => {
     monthlyData,
     transactions,
     propertiesHook.properties,
+    insuranceHook.policies,
     debts,
     debtsHook.loans,
     depositsHook.data,
@@ -263,6 +269,7 @@ const Index = () => {
   };
 
   const handleMainNavigate = (page: string) => {
+    setInsuranceBenefitsId(null);
     if (page === "expenses") {
       setActiveTab("expenses");
       setMainMenuPage(null);
@@ -274,7 +281,11 @@ const Index = () => {
   useEffect(() => {
     const handleBackButton = async () => {
       if (mainMenuPage) {
-        setMainMenuPage(null);
+        if (mainMenuPage === "insurance" && insuranceBenefitsId) {
+          setInsuranceBenefitsId(null);
+        } else {
+          setMainMenuPage(null);
+        }
       } else if (activeSectionId !== "dashboard") {
         setActiveSectionId("dashboard");
         setActiveTab("expenses");
@@ -290,7 +301,7 @@ const Index = () => {
     return () => {
       backListener.then(l => l.remove());
     };
-  }, [mainMenuPage, activeSectionId, activeTab, setActiveSectionId, setActiveTab, setMainMenuPage]);
+  }, [mainMenuPage, insuranceBenefitsId, activeSectionId, activeTab, setActiveSectionId, setActiveTab, setMainMenuPage]);
 
   // Daily networth recording at 11:59 PM
   useEffect(() => {
@@ -383,6 +394,23 @@ const Index = () => {
               <ArrowLeft className="h-4 w-4" /> Back
             </button>
             <PropertiesPage {...propertiesHook} />
+          </div>
+        );
+      }
+      if (mainMenuPage === "insurance") {
+        return (
+          <div className="space-y-4">
+            <button
+              onClick={() => insuranceBenefitsId ? setInsuranceBenefitsId(null) : setMainMenuPage(null)}
+              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="h-4 w-4" /> {insuranceBenefitsId ? "Back to Insurance" : "Back"}
+            </button>
+            <InsurancePage
+              {...insuranceHook}
+              benefitsPolicyId={insuranceBenefitsId}
+              onShowBenefits={setInsuranceBenefitsId}
+            />
           </div>
         );
       }
@@ -711,7 +739,7 @@ const Index = () => {
     <div className="min-h-screen bg-background pb-24">
       {activeTab === "expenses" && (
         <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b px-4 py-4 safe-area-pt">
-          <div className="max-w-lg mx-auto flex items-center gap-3">
+          <div className={`mx-auto flex items-center gap-3 ${mainMenuPage === "insurance" ? "max-w-3xl" : "max-w-lg"}`}>
             <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0 overflow-hidden">
               <img src={expenseLogo} alt="Logo" className="h-full w-full object-cover" />
             </div>
@@ -759,6 +787,7 @@ const Index = () => {
                 mainMenuPage === "deposits" ? "Deposits" :
                 mainMenuPage === "investment-planner" ? "Investment Planner" :
                 mainMenuPage === "goals" ? "Goals" :
+                mainMenuPage === "insurance" ? "Insurance" :
                 mainMenuPage === "wife-investments" ? "Wife's Investments" :
                 mainMenuPage ? mainMenuPage.charAt(0).toUpperCase() + mainMenuPage.slice(1) : "Finance Hub"
               ) : "Debt Manager"}
@@ -767,7 +796,7 @@ const Index = () => {
         </header>
       )}
 
-      <main className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      <main className={`mx-auto px-4 py-6 space-y-6 ${mainMenuPage === "insurance" ? "max-w-3xl" : "max-w-lg"}`}>
         {renderContent()}
       </main>
 
