@@ -24,8 +24,9 @@ export function ProfilePage({
   deleteClaimFlow,
   policies,
 }: ReturnType<typeof useProfile> & { policies: InsurancePolicy[] }) {
-  const [dependentDraft, setDependentDraft] = useState({ name: "", type: "Wife" as DependentType });
+  const [dependentDraft, setDependentDraft] = useState({ name: "", type: "Wife" as DependentType, aliases: [] as string[] });
   const [editingDependentId, setEditingDependentId] = useState<string | null>(null);
+  const [dependentAliasDraft, setDependentAliasDraft] = useState("");
   const [aliasDraft, setAliasDraft] = useState("");
   const [flowDraft, setFlowDraft] = useState<FlowDraft | null>(null);
   const [editingFlowId, setEditingFlowId] = useState<string | null>(null);
@@ -74,17 +75,19 @@ export function ProfilePage({
     if (!name) return;
 
     if (editingDependentId) {
-      updateDependent(editingDependentId, { name, type: dependentDraft.type });
+      updateDependent(editingDependentId, { name, type: dependentDraft.type, aliases: dependentDraft.aliases });
       setEditingDependentId(null);
     } else {
-      addDependent({ name, type: dependentDraft.type });
+      addDependent({ name, type: dependentDraft.type, aliases: [] });
     }
-    setDependentDraft({ name: "", type: "Wife" });
+    setDependentDraft({ name: "", type: "Wife", aliases: [] });
+    setDependentAliasDraft("");
+    setDependentAliasDraft("");
   };
 
   const openEdit = (dependent: Dependent) => {
     setEditingDependentId(dependent.id);
-    setDependentDraft({ name: dependent.name, type: dependent.type });
+    setDependentDraft({ name: dependent.name, type: dependent.type, aliases: [...(dependent.aliases || [])] });
   };
 
   return (
@@ -143,8 +146,33 @@ export function ProfilePage({
           </Button>
         </div>
 
+          {editingDependentId && (
+            <div className="space-y-2 rounded-md bg-muted/30 p-3">
+              <label htmlFor="dependent-alias" className="block text-xs font-medium text-muted-foreground">Other registered names</label>
+              <div className="flex gap-2">
+                <Input id="dependent-alias" value={dependentAliasDraft} onChange={(event) => setDependentAliasDraft(event.target.value)} placeholder="Alternate name for this dependent" />
+                <Button type="button" size="icon" aria-label="Add dependent name variant" disabled={!dependentAliasDraft.trim()} onClick={() => {
+                  const alias = dependentAliasDraft.trim();
+                  if (!alias || [dependentDraft.name, ...dependentDraft.aliases].some((name) => name.toLowerCase() === alias.toLowerCase())) return;
+                  setDependentDraft({ ...dependentDraft, aliases: [...dependentDraft.aliases, alias] });
+                  setDependentAliasDraft("");
+                }}><Plus className="h-4 w-4" /></Button>
+              </div>
+              {dependentDraft.aliases.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {dependentDraft.aliases.map((alias) => (
+                    <span key={alias} className="inline-flex items-center gap-1 rounded-full bg-background px-3 py-1 text-xs">
+                      {alias}
+                      <button type="button" aria-label={`Remove ${alias}`} onClick={() => setDependentDraft({ ...dependentDraft, aliases: dependentDraft.aliases.filter((name) => name !== alias) })} className="text-muted-foreground hover:text-destructive"><X className="h-3 w-3" /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
         {editingDependentId && (
-          <Button variant="ghost" size="sm" onClick={() => { setEditingDependentId(null); setDependentDraft({ name: "", type: "Wife" }); }}>
+            <Button variant="ghost" size="sm" onClick={() => { setEditingDependentId(null); setDependentDraft({ name: "", type: "Wife", aliases: [] }); setDependentAliasDraft(""); }}>
             <X className="mr-1 h-4 w-4" />Cancel edit
           </Button>
         )}
@@ -156,6 +184,7 @@ export function ProfilePage({
                 <button className="min-w-0 flex-1 text-left" onClick={() => openEdit(dependent)}>
                   <span className="block truncate text-sm font-medium">{dependent.name}</span>
                   <span className="text-xs text-muted-foreground">{dependent.type}</span>
+                  {(dependent.aliases || []).length > 0 && <span className="mt-1 block truncate text-[11px] text-muted-foreground">Also known as {(dependent.aliases || []).join(", ")}</span>}
                 </button>
                 <ConfirmDeleteDialog title="Remove this dependent?" description="They will be removed from your profile and can no longer be selected for insurance coverage." onConfirm={() => deleteDependent(dependent.id)}>
                   <Button variant="ghost" size="icon" aria-label={`Remove ${dependent.name}`} className="text-destructive"><Trash2 className="h-4 w-4" /></Button>

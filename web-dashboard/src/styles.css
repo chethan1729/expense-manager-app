@@ -78,6 +78,48 @@ h1, h2, h3, p { margin-top: 0; }
 .topbar .eyebrow { margin: 0 0 4px; color: #8a9890; font-size: 9px; letter-spacing: 1.3px; }
 .topbar h1 { margin: 0; color: #1d382e; font: 750 25px 'Manrope', sans-serif; letter-spacing: -.5px; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
+.sos-launch-button { height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #a72e2e; border-radius: 999px; padding: 0 13px; color: white; background: #c83d3d; box-shadow: 0 3px 10px rgba(158, 39, 39, .18); font-size: 10px; font-weight: 800; cursor: pointer; transition: background .15s ease, transform .15s ease; }
+.sos-launch-button:hover { background: #a92f32; transform: translateY(-1px); }
+.sos-launch-button:focus-visible, .sos-close-button:focus-visible, .sos-flow-option:focus-visible, .sos-secondary-button:focus-visible, .sos-primary-button:focus-visible { outline: 3px solid #f2a7a7; outline-offset: 2px; }
+.sos-modal-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(22, 33, 28, .58); backdrop-filter: blur(3px); }
+.sos-modal { width: min(520px, 100%); max-height: min(82dvh, 760px); overflow: auto; border: 1px solid #e5ebe7; border-radius: 18px; background: #fff; box-shadow: 0 28px 90px rgba(15, 35, 25, .28); }
+.sos-modal-header { position: sticky; z-index: 1; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border-bottom: 1px solid #edf1ee; padding: 19px 20px 15px; background: #fff; }
+.sos-modal-eyebrow { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; color: #bd3739; font-size: 9px; font-weight: 800; letter-spacing: .8px; }
+.sos-modal-header h2 { margin: 0; color: #1d382e; font: 800 19px 'Manrope', sans-serif; line-height: 1.3; }
+.sos-close-button { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border: 1px solid #e6ece8; border-radius: 9px; color: #62736a; background: white; cursor: pointer; }
+.sos-close-button:hover { background: #f4f7f5; }
+.sos-flow-list, .sos-journey-content { display: grid; gap: 14px; padding: 17px 20px 20px; }
+.sos-modal-copy { margin: 0; color: #78867f; font-size: 11px; }
+.sos-flow-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e8eeea; border-radius: 11px; padding: 14px; color: #30473d; background: #fff; text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.sos-flow-option:hover { border-color: #e8aaaa; background: #fff8f8; }
+.sos-flow-option span, .sos-flow-option strong, .sos-flow-option small { display: block; }
+.sos-flow-option strong { color: #253d32; font-size: 12px; }
+.sos-flow-option small { margin-top: 4px; color: #87948d; font-size: 10px; }
+.sos-flow-option > svg { flex: 0 0 auto; color: #bd4545; }
+.sos-empty-state { display: grid; justify-items: center; gap: 10px; padding: 32px 24px; color: #738279; text-align: center; font-size: 11px; line-height: 1.6; }
+.sos-empty-state > svg { color: #23866d; }
+.sos-empty-state strong { color: #30473d; font-size: 13px; }
+.sos-journey-progress { display: grid; gap: 7px; color: #77857d; font-size: 10px; font-weight: 700; }
+.sos-journey-progress > div { height: 5px; overflow: hidden; border-radius: 9px; background: #edf1ee; }
+.sos-journey-progress i { display: block; height: 100%; border-radius: inherit; background: #23866d; transition: width .2s ease; }
+.sos-policy-card { display: grid; gap: 12px; border: 1px solid #e5ece7; border-radius: 12px; padding: 13px; background: #f9fbfa; }
+.sos-policy-heading { display: flex; align-items: center; gap: 10px; }
+.sos-policy-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: #17634f; background: #e3f1e9; }
+.sos-policy-heading small, .sos-policy-heading strong { display: block; }
+.sos-policy-heading small, .sos-selected-benefit small { color: #839188; font-size: 8px; font-weight: 800; letter-spacing: .6px; }
+.sos-policy-heading strong { margin-top: 3px; color: #243e32; font-size: 12px; }
+.sos-selected-benefit { display: grid; gap: 4px; border-top: 1px solid #e6ece8; padding-top: 10px; }
+.sos-selected-benefit strong { color: #30473d; font-size: 11px; }
+.sos-step-copy, .sos-step-description { margin: 0; color: #586a60; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.sos-step-description { color: #344a3f; }
+.sos-journey-links { display: flex; flex-wrap: wrap; gap: 7px; }
+.sos-journey-links a { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; border: 1px solid #dce9e1; border-radius: 8px; padding: 0 10px; color: #17634f; background: #f2faf5; font-size: 10px; font-weight: 700; text-decoration: none; }
+.sos-journey-links a:hover { background: #e3f3e9; }
+.sos-journey-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #edf1ee; padding-top: 12px; }
+.sos-secondary-button, .sos-primary-button { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; border: 1px solid #dce6df; border-radius: 8px; padding: 0 12px; color: #4c6257; background: white; font-size: 10px; font-weight: 700; cursor: pointer; }
+.sos-secondary-button:hover { background: #f4f8f5; }
+.sos-primary-button { border-color: #17634f; color: white; background: #17634f; }
+.sos-primary-button:hover { background: #104d3c; }
 .month-picker { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #e0e8e3; border-radius: 10px; color: #617169; background: white; }
 .month-picker input { width: 124px; border: 0; outline: 0; color: #31483e; background: transparent; font-size: 11px; font-weight: 600; }
 .icon-button { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #e0e8e3; border-radius: 10px; color: #60766a; background: white; }
@@ -456,6 +498,15 @@ tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 680px) {
   .profile-view-grid { grid-template-columns: 1fr; }
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .sos-launch-button { width: 35px; height: 35px; padding: 0; }
+  .sos-launch-button span { display: none; }
+  .sos-modal-backdrop { align-items: end; padding: 10px; }
+  .sos-modal { max-height: 88dvh; border-radius: 16px 16px 12px 12px; }
+  .sos-modal-header { padding: 16px 15px 13px; }
+  .sos-modal-header h2 { font-size: 17px; }
+  .sos-flow-list, .sos-journey-content { gap: 12px; padding: 14px 15px 16px; }
   .connect-shell { display: block; }
   .connect-panel { min-height: 100vh; width: min(460px, calc(100% - 40px)); padding: 36px 0; }
   .connect-panel h1 { font-size: 37px; }

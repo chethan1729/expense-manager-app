@@ -7,6 +7,7 @@ export interface Dependent {
   id: string;
   name: string;
   type: DependentType;
+  aliases: string[];
 }
 
 export interface ClaimFlowStep {
@@ -47,7 +48,10 @@ export function useProfile() {
           setProfile({
             name: data.name || "",
             aliases: Array.isArray(data.aliases) ? data.aliases : [],
-            dependents: Array.isArray(data.dependents) ? data.dependents : [],
+            dependents: Array.isArray(data.dependents) ? data.dependents.map((dependent: Dependent) => ({
+              ...dependent,
+              aliases: Array.isArray(dependent.aliases) ? dependent.aliases : [],
+            })) : [],
             claimFlows: Array.isArray(data.claimFlows) ? data.claimFlows : [],
           });
         } else {
@@ -57,7 +61,10 @@ export function useProfile() {
             setProfile({
               name: data.name || "",
               aliases: Array.isArray(data.aliases) ? data.aliases : [],
-              dependents: Array.isArray(data.dependents) ? data.dependents : [],
+              dependents: Array.isArray(data.dependents) ? data.dependents.map((dependent: Dependent) => ({
+                ...dependent,
+                aliases: Array.isArray(dependent.aliases) ? dependent.aliases : [],
+              })) : [],
               claimFlows: Array.isArray(data.claimFlows) ? data.claimFlows : [],
             });
             await Preferences.set({ key: STORAGE_KEY, value: local });

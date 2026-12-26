@@ -25,6 +25,7 @@ export interface InsurancePolicy {
   primaryInsuredId?: string;
   primaryInsuredName?: string;
   coveredDependentIds: string[];
+  coveredDependentNames?: Record<string, string>;
   sumInsured: number;
   monthlyPremium: number;
   benefits: string[];

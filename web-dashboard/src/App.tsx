@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bitcoin, Building2, Calendar, CalendarDays,
-  ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Coins,
-  ExternalLink, Eye, FolderOpen, Gem, HandCoins, HeartPulse, Landmark, Layers, LayoutGrid, List,
+  AlertTriangle, ArrowRight, ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Coins,
+  ExternalLink, Eye, FileText, FolderOpen, Gem, HandCoins, HeartPulse, Landmark, Layers, LayoutGrid, List,
   Lock, LockKeyhole, LogOut, MapPin, Phone, PiggyBank, PieChart as PieIcon, RefreshCw,
   ShieldCheck, Target, TrendingDown, TrendingUp, UserRound, UsersRound, Wallet, X, AlertCircle,
 } from "lucide-react";
@@ -205,6 +205,111 @@ function App() {
   }
 
   return <FinanceDashboard snapshot={snapshot} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} view={view} onViewChange={setView} lastUpdated={lastUpdated} loading={loading} error={error} onRefresh={() => void connectAndLoad(token)} onDisconnect={disconnect} />;
+}
+
+function SosFlowLauncher({ profile, policies }: { profile: AnyRecord; policies: AnyRecord[] }) {
+  const [open, setOpen] = useState(false);
+  const [activeFlowId, setActiveFlowId] = useState<string | null>(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const flows = Array.isArray(profile?.claimFlows) ? profile.claimFlows : [];
+  const activeFlow = flows.find((flow: AnyRecord) => flow.id === activeFlowId);
+  const activeStep = activeFlow?.steps?.[stepIndex];
+  const policy = policies.find((item) => item.id === activeStep?.insurancePolicyId);
+
+  const getPersonName = (id: string) => {
+    if (id === "primary") return profile?.name || "Primary insured";
+    return profile?.dependents?.find((dependent: AnyRecord) => dependent.id === id)?.name || "Unknown person";
+  };
+  const getFlowTitle = (flow: AnyRecord) => flow.eventType?.toLowerCase() === "death"
+    ? `Death of ${getPersonName(flow.insuredPersonId)}`
+    : `${getPersonName(flow.insuredPersonId)} is ${flow.eventType === "Hospitalization" ? "Hospitalized" : `affected by ${flow.eventType || "an emergency"}`}`;
+  const close = () => {
+    setOpen(false);
+    setActiveFlowId(null);
+    setStepIndex(0);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
+
+  return (
+    <>
+      <button className="sos-launch-button" onClick={() => setOpen(true)} aria-label="Open SOS emergency insurance help">
+        <AlertTriangle size={15} /><span>SOS</span>
+      </button>
+      {open && (
+        <div className="sos-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+          <section className="sos-modal" role="dialog" aria-modal="true" aria-labelledby="sos-modal-title">
+            <header className="sos-modal-header">
+              <div>
+                <p className="sos-modal-eyebrow"><AlertTriangle size={13} /> EMERGENCY GUIDE</p>
+                <h2 id="sos-modal-title">{activeFlow ? getFlowTitle(activeFlow) : "Insurance help"}</h2>
+              </div>
+              <button className="sos-close-button" onClick={close} aria-label="Close SOS help"><X size={18} /></button>
+            </header>
+
+            {!activeFlow ? (
+              flows.length ? (
+                <div className="sos-flow-list">
+                  <p className="sos-modal-copy">Choose the situation to view its configured steps.</p>
+                  {flows.map((flow: AnyRecord) => (
+                    <button key={flow.id} className="sos-flow-option" onClick={() => { setActiveFlowId(flow.id); setStepIndex(0); }}>
+                      <span><strong>{getFlowTitle(flow)}</strong><small>{flow.steps?.length || 0} insurance {(flow.steps?.length || 0) === 1 ? "step" : "steps"}</small></span>
+                      <ArrowRight size={17} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="sos-empty-state">
+                  <ShieldCheck size={28} />
+                  <strong>No emergency guides configured</strong>
+                  <span>Configure claim flows in the app's Profile section. They will appear here after the next sync.</span>
+                </div>
+              )
+            ) : activeStep ? (
+              <div className="sos-journey-content">
+                <div className="sos-journey-progress">
+                  <span>Step {stepIndex + 1} of {activeFlow.steps.length}</span>
+                  <div><i style={{ width: `${((stepIndex + 1) / activeFlow.steps.length) * 100}%` }} /></div>
+                </div>
+                <article className="sos-policy-card">
+                  <div className="sos-policy-heading">
+                    <div className="sos-policy-icon"><HeartPulse size={17} /></div>
+                    <div><small>{policy?.type || "INSURANCE POLICY"}</small><strong>{policy?.name || "Policy unavailable"}</strong></div>
+                  </div>
+                  {activeStep.benefit && <div className="sos-selected-benefit"><small>SELECTED BENEFIT</small><strong>{activeStep.benefit}</strong></div>}
+                  {activeStep.benefitDescription && <p className="sos-step-copy">{activeStep.benefitDescription}</p>}
+                </article>
+                {activeStep.description && <p className="sos-step-description">{activeStep.description}</p>}
+                <div className="sos-journey-links">
+                  {activeStep.linkUrl && <a href={activeStep.linkUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />Open configured link</a>}
+                  {policy?.documentsUrl && <a href={policy.documentsUrl} target="_blank" rel="noopener noreferrer"><FileText size={14} />Policy documents</a>}
+                  {policy?.appWebsiteUrl && <a href={policy.appWebsiteUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />Insurer app or website</a>}
+                  {policy?.phoneNumber && <a href={`tel:${policy.phoneNumber}`}><Phone size={14} />Call {policy.phoneNumber}</a>}
+                </div>
+                <footer className="sos-journey-footer">
+                  <button className="sos-secondary-button" onClick={() => stepIndex > 0 ? setStepIndex((current) => current - 1) : setActiveFlowId(null)}>
+                    {stepIndex > 0 ? "Previous step" : "All situations"}
+                  </button>
+                  {stepIndex < activeFlow.steps.length - 1
+                    ? <button className="sos-primary-button" onClick={() => setStepIndex((current) => current + 1)}>Next step <ArrowRight size={14} /></button>
+                    : <button className="sos-primary-button" onClick={close}>Finish</button>}
+                </footer>
+              </div>
+            ) : (
+              <div className="sos-empty-state"><span>This guide has no steps. Configure it in the app's Profile section.</span><button className="sos-secondary-button" onClick={() => setActiveFlowId(null)}>Back to situations</button></div>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
 }
 
 function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onViewChange, lastUpdated, loading, error, onRefresh, onDisconnect }: {
@@ -425,6 +530,7 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
             <label className="month-picker"><CalendarDays size={15} /><input type="month" value={selectedMonth} onChange={(event) => event.target.value && onMonthChange(event.target.value)} /></label>
             <button className="icon-button" onClick={onRefresh} disabled={loading} title="Refresh data"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>
             <div className="profile-chip"><span className="profile-avatar">E</span><span><b>My finances</b><small>Private dashboard</small></span></div>
+            <SosFlowLauncher profile={profile} policies={insurance} />
           </div>
         </header>
         {error && <div className="notice notice-warning">Refresh issue: {error}. Showing the last synced snapshot.</div>}
@@ -2200,7 +2306,11 @@ function ProfileView({ profile, policies }: { profile: AnyRecord; policies: AnyR
                 {dependents.map((dependent: AnyRecord) => (
                   <div key={dependent.id} className="profile-dependent-row">
                     <span className="profile-dependent-avatar"><UserRound size={14} /></span>
-                    <div><strong>{dependent.name}</strong><small>{dependent.type}</small></div>
+                    <div>
+                      <strong>{dependent.name}</strong>
+                      <small>{dependent.type}</small>
+                      {(Array.isArray(dependent.aliases) ? dependent.aliases : []).map((alias: string) => <small key={alias}>Also known as {alias}</small>)}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2246,11 +2356,17 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
   const types = ["All types", ...Array.from(new Set(policies.map((policy) => String(policy.type || "Other"))))];
   const aliases = Array.isArray(profile?.aliases) ? profile.aliases.filter((name: string) => name.trim()) : [];
   const mainNames = [...new Set([profile?.name, ...aliases].filter(Boolean))] as string[];
+  const dependentNames = (Array.isArray(profile?.dependents) ? profile.dependents : []).flatMap((dependent: AnyRecord) => [dependent.name, ...(Array.isArray(dependent.aliases) ? dependent.aliases : [])]
+    .filter(Boolean)
+    .map((name: string) => ({ id: dependent.id, name })));
   const filteredPolicies = policies.filter((policy) => {
     const matchesType = typeFilter === "All types" || policy.type === typeFilter;
+    const selectedIdentity = nameFilter.startsWith("primary:")
+      ? "primary"
+      : nameFilter.startsWith("dependent:") ? nameFilter.slice(10).split(":")[0] : nameFilter;
     const matchesName = nameFilter === "All names"
-      || (nameFilter.startsWith("primary:") && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
-      || policy.primaryInsuredId === nameFilter;
+      || (selectedIdentity === "primary" && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
+      || policy.primaryInsuredId === selectedIdentity;
     return matchesType && matchesName;
   });
   const totalSumInsured = policies.reduce((sum, policy) => sum + Number(policy.sumInsured || 0), 0);
@@ -2260,16 +2376,16 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
   const getCoverageSummary = (policy: AnyRecord) => {
     const dependents = Array.isArray(profile?.dependents) ? profile.dependents : [];
     const primaryId = policy.primaryInsuredId || (profile?.name ? "primary" : "");
-    const primaryName = !primaryId || primaryId === "primary"
-      ? (policy.primaryInsuredName || profile?.name || "")
-      : dependents.find((dependent: AnyRecord) => dependent.id === primaryId)?.name || "";
+    const primaryName = policy.primaryInsuredName || (!primaryId || primaryId === "primary"
+      ? (profile?.name || "")
+      : dependents.find((dependent: AnyRecord) => dependent.id === primaryId)?.name || "");
     const covered = (Array.isArray(policy.coveredDependentIds) ? policy.coveredDependentIds : [])
       .map((id: string) => dependents.find((dependent: AnyRecord) => dependent.id === id))
       .filter(Boolean);
 
     if (!primaryName) return "";
     if (!covered.length) return `Insured for ${primaryName} (Primary)`;
-    const coveredNames = covered.map((dependent: AnyRecord) => `${dependent.name} (${dependent.type})`).join(" and ");
+    const coveredNames = covered.map((dependent: AnyRecord) => `${policy.coveredDependentNames?.[dependent.id] || dependent.name} (${dependent.type})`).join(" and ");
     return `Insured for ${primaryName} (Primary) and ${coveredNames}`;
   };
 
@@ -2318,7 +2434,7 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
             <select className="filter-select" value={nameFilter} onChange={(event) => setNameFilter(event.target.value)} aria-label="Filter by insured name">
               <option value="All names">All names</option>
               {mainNames.map((name, index) => <option key={`${name}-${index}`} value={`primary:${index}`}>{name}</option>)}
-              {(Array.isArray(profile?.dependents) ? profile.dependents : []).map((dependent: AnyRecord) => <option key={dependent.id} value={dependent.id}>{dependent.name}</option>)}
+              {dependentNames.map((dependent, index) => <option key={`${dependent.id}-${index}`} value={`dependent:${dependent.id}:${encodeURIComponent(dependent.name)}`}>{dependent.name}</option>)}
             </select>
             <select className="filter-select" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type">
               {types.map((type) => <option key={type} value={type}>{type}</option>)}
