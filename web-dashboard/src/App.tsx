@@ -437,7 +437,7 @@ function FinanceDashboard({ snapshot, selectedMonth, onMonthChange, view, onView
         {view === "Debts" && <DebtsView debts={debts} loans={loans} />}
         {view === "Properties" && <PropertiesView properties={properties} />}
         {view === "Insurance" && <InsuranceView policies={insurance} profile={profile} />}
-        {view === "Profile" && <ProfileView profile={profile} />}
+        {view === "Profile" && <ProfileView profile={profile} policies={insurance} />}
         {view === "Availability" && <AvailabilityView totalSB={totalSBBalance} totalFD={totalFD} totalEPF={totalEPF} totalInvested={totalInvested} totalLockedIn={totalLockedIn} sections={sections} />}
         {view === "Savings" && <SavingsView deposits={deposits} />}
         {view === "Assets" && <AssetsView properties={properties} deposits={deposits} metals={metalItems} metalRates={metalRates} investments={investments} totalSB={totalSBBalance} debts={debts} loans={loans} />}
@@ -2167,8 +2167,14 @@ function PropertiesView({ properties }: { properties: AnyRecord[] }) {
 // -------------------------------------------------------------
 // 6. PROFILE VIEW
 // -------------------------------------------------------------
-function ProfileView({ profile }: { profile: AnyRecord }) {
+function ProfileView({ profile, policies }: { profile: AnyRecord; policies: AnyRecord[] }) {
   const dependents = Array.isArray(profile?.dependents) ? profile.dependents : [];
+  const aliases = Array.isArray(profile?.aliases) ? profile.aliases : [];
+  const claimFlows = Array.isArray(profile?.claimFlows) ? profile.claimFlows : [];
+  const personName = (id: string) => id === "primary" ? profile?.name || "Primary insured" : dependents.find((dependent: AnyRecord) => dependent.id === id)?.name || "Unknown person";
+  const flowTitle = (flow: AnyRecord) => flow.eventType?.toLowerCase() === "death"
+    ? `Death of ${personName(flow.insuredPersonId)}`
+    : `${personName(flow.insuredPersonId)} is ${flow.eventType === "Hospitalization" ? "Hospitalized" : `affected by ${flow.eventType || "an emergency"}`}`;
 
   return (
     <div className="view-stack">
@@ -2182,6 +2188,10 @@ function ProfileView({ profile }: { profile: AnyRecord }) {
           <div className="profile-person-card">
             <div className="profile-avatar-large"><UserRound size={22} /></div>
             <div><small>Primary insured</small><strong>{profile?.name || "Not configured"}</strong></div>
+          </div>
+          <div className="profile-dependents-card">
+            <h3>Other registered names</h3>
+            {aliases.length ? <div className="profile-alias-list">{aliases.map((alias: string) => <span key={alias}>{alias}</span>)}</div> : <p className="profile-empty-copy">No alternate names configured.</p>}
           </div>
           <div className="profile-dependents-card">
             <h3>Dependents</h3>
@@ -2198,6 +2208,29 @@ function ProfileView({ profile }: { profile: AnyRecord }) {
           </div>
         </div>
       </Panel>
+
+      <Panel title="Emergency claim flows" subtitle="Step-by-step guides configured in the app">
+        {claimFlows.length ? (
+          <div className="profile-flow-list">
+            {claimFlows.map((flow: AnyRecord) => (
+              <article key={flow.id} className="profile-flow-card">
+                <h3>{flowTitle(flow)}</h3>
+                {(Array.isArray(flow.steps) ? flow.steps : []).map((step: AnyRecord, index: number) => {
+                  const policy = policies.find((item) => item.id === step.insurancePolicyId);
+                  return (
+                    <div key={step.id || index} className="profile-flow-step">
+                      <strong>Step {index + 1}{policy ? ` · ${policy.name}` : ""}</strong>
+                      {step.description && <p>{step.description}</p>}
+                      {step.benefit && <p><b>{step.benefit}</b>{step.benefitDescription ? ` · ${step.benefitDescription}` : ""}</p>}
+                      {step.linkUrl && <a href={step.linkUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} /> Open configured link</a>}
+                    </div>
+                  );
+                })}
+              </article>
+            ))}
+          </div>
+        ) : <EmptyState message="No emergency flows configured in this snapshot." />}
+      </Panel>
     </div>
   );
 }
@@ -2207,10 +2240,19 @@ function ProfileView({ profile }: { profile: AnyRecord }) {
 // -------------------------------------------------------------
 function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: AnyRecord }) {
   const [typeFilter, setTypeFilter] = useState("All types");
+  const [nameFilter, setNameFilter] = useState("All names");
   const [selectedBenefits, setSelectedBenefits] = useState<AnyRecord | null>(null);
 
   const types = ["All types", ...Array.from(new Set(policies.map((policy) => String(policy.type || "Other"))))];
-  const filteredPolicies = typeFilter === "All types" ? policies : policies.filter((policy) => policy.type === typeFilter);
+  const aliases = Array.isArray(profile?.aliases) ? profile.aliases.filter((name: string) => name.trim()) : [];
+  const mainNames = [...new Set([profile?.name, ...aliases].filter(Boolean))] as string[];
+  const filteredPolicies = policies.filter((policy) => {
+    const matchesType = typeFilter === "All types" || policy.type === typeFilter;
+    const matchesName = nameFilter === "All names"
+      || (nameFilter.startsWith("primary:") && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
+      || policy.primaryInsuredId === nameFilter;
+    return matchesType && matchesName;
+  });
   const totalSumInsured = policies.reduce((sum, policy) => sum + Number(policy.sumInsured || 0), 0);
   const totalMonthlyPremium = policies.reduce((sum, policy) => sum + Number(policy.monthlyPremium || 0), 0);
   const totalBenefits = policies.reduce((sum, policy) => sum + (Array.isArray(policy.benefits) ? policy.benefits.length : 0), 0);
@@ -2219,7 +2261,7 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
     const dependents = Array.isArray(profile?.dependents) ? profile.dependents : [];
     const primaryId = policy.primaryInsuredId || (profile?.name ? "primary" : "");
     const primaryName = !primaryId || primaryId === "primary"
-      ? (profile?.name || "")
+      ? (policy.primaryInsuredName || profile?.name || "")
       : dependents.find((dependent: AnyRecord) => dependent.id === primaryId)?.name || "";
     const covered = (Array.isArray(policy.coveredDependentIds) ? policy.coveredDependentIds : [])
       .map((id: string) => dependents.find((dependent: AnyRecord) => dependent.id === id))
@@ -2272,9 +2314,16 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
         title="My Insurance"
         subtitle="Insurance policies and coverage configured in the app"
         action={
-          <select className="filter-select" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type">
-            {types.map((type) => <option key={type} value={type}>{type}</option>)}
-          </select>
+          <div className="insurance-filter-row">
+            <select className="filter-select" value={nameFilter} onChange={(event) => setNameFilter(event.target.value)} aria-label="Filter by insured name">
+              <option value="All names">All names</option>
+              {mainNames.map((name, index) => <option key={`${name}-${index}`} value={`primary:${index}`}>{name}</option>)}
+              {(Array.isArray(profile?.dependents) ? profile.dependents : []).map((dependent: AnyRecord) => <option key={dependent.id} value={dependent.id}>{dependent.name}</option>)}
+            </select>
+            <select className="filter-select" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type">
+              {types.map((type) => <option key={type} value={type}>{type}</option>)}
+            </select>
+          </div>
         }
       >
         <div className="properties-card-grid">
@@ -2303,6 +2352,8 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
 
                 {policy.description && <p className="insurance-description">{policy.description}</p>}
                 {policy.phoneNumber && <a href={`tel:${policy.phoneNumber}`} className="insurance-phone-link"><Phone size={13} /> {policy.phoneNumber}</a>}
+                {getCoverageSummary(policy) && <p className="insurance-covered-label">{getCoverageSummary(policy)}</p>}
+                {policy.phoneNumber && <a href={`tel:${policy.phoneNumber}`} className="insurance-phone-link"><Phone size={13} /> {policy.phoneNumber}</a>}
 
                 <div className="property-links-row">
                   {policy.documentsUrl && (
@@ -2324,7 +2375,7 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
           ))}
         </div>
         {!policies.length && <EmptyState message="No insurance policies recorded in this snapshot." />}
-        {policies.length > 0 && !filteredPolicies.length && <EmptyState message="No policies match this insurance type." />}
+        {policies.length > 0 && !filteredPolicies.length && <EmptyState message="No policies match these filters." />}
       </Panel>
     </div>
   );

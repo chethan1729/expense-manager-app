@@ -20,6 +20,7 @@ import { PropertiesPage } from "@/components/PropertiesPage";
 import { InsurancePage } from "@/components/InsurancePage";
 import { useInsurance } from "@/hooks/useInsurance";
 import { ProfilePage } from "@/components/ProfilePage";
+import { SosButton } from "@/components/SosButton";
 import { useProfile } from "@/hooks/useProfile";
 import { GoalsPage } from "@/components/GoalsPage";
 import { ReportsPage } from "@/components/ReportsPage";
@@ -643,7 +644,7 @@ const Index = () => {
     }
 
     if (activeTab === "profile") {
-      return <ProfilePage {...profileHook} />;
+      return <ProfilePage {...profileHook} policies={insuranceHook.policies} />;
     }
 
     // Expense manager tab
@@ -759,7 +760,7 @@ const Index = () => {
                 {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][currentMonth]} {currentYear}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               <Select value={currentMonth.toString()} onValueChange={(v) => setCurrentMonth(parseInt(v))}>
                 <SelectTrigger className="w-[100px] h-9 text-xs">
                   <SelectValue />
@@ -780,6 +781,7 @@ const Index = () => {
                   ))}
                 </SelectContent>
               </Select>
+              <SosButton profile={profileHook.profile} policies={insuranceHook.policies} />
             </div>
           </div>
         </header>
@@ -802,6 +804,7 @@ const Index = () => {
                 mainMenuPage ? mainMenuPage.charAt(0).toUpperCase() + mainMenuPage.slice(1) : "Finance Hub"
               ) : activeTab === "debt" ? "Debt Manager" : "Profile"}
             </h1>
+            <div className="ml-auto"><SosButton profile={profileHook.profile} policies={insuranceHook.policies} /></div>
           </div>
         </header>
       )}

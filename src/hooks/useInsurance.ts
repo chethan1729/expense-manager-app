@@ -23,6 +23,7 @@ export interface InsurancePolicy {
   appWebsiteUrl?: string;
   phoneNumber?: string;
   primaryInsuredId?: string;
+  primaryInsuredName?: string;
   coveredDependentIds: string[];
   sumInsured: number;
   monthlyPremium: number;

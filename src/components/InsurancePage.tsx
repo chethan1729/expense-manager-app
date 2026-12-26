@@ -19,6 +19,7 @@ const emptyForm = (): InsuranceForm => ({
   appWebsiteUrl: "",
   phoneNumber: "",
   primaryInsuredId: "",
+  primaryInsuredName: "",
   coveredDependentIds: [],
   sumInsured: 0,
   monthlyPremium: 0,
@@ -45,8 +46,17 @@ export function InsurancePage({
   const [form, setForm] = useState<InsuranceForm>(emptyForm);
   const [benefitDraft, setBenefitDraft] = useState("");
   const [typeFilter, setTypeFilter] = useState<InsuranceType | "all">("all");
+  const [nameFilter, setNameFilter] = useState("all");
   const benefitsPolicy = policies.find((policy) => policy.id === benefitsPolicyId);
-  const filteredPolicies = typeFilter === "all" ? policies : policies.filter((policy) => policy.type === typeFilter);
+  const mainNames = [...new Set([profile.name, ...(profile.aliases || [])].map((name) => name.trim()).filter(Boolean))];
+  const filteredPolicies = policies.filter((policy) => {
+    const matchesType = typeFilter === "all" || policy.type === typeFilter;
+    const selectedIdentity = nameFilter.startsWith("primary:") ? "primary" : nameFilter;
+    const matchesName = nameFilter === "all"
+      || (selectedIdentity === "primary" && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
+      || policy.primaryInsuredId === selectedIdentity;
+    return matchesType && matchesName;
+  });
 
   const getPersonName = (id?: string) => {
     if (!id || id === "primary") return profile.name || "Primary insured";
@@ -55,7 +65,7 @@ export function InsurancePage({
 
   const getCoverageSummary = (policy: InsurancePolicy) => {
     const primaryId = policy.primaryInsuredId || (profile.name ? "primary" : "");
-    const primaryName = getPersonName(primaryId);
+    const primaryName = policy.primaryInsuredName || getPersonName(primaryId);
     const covered = (policy.coveredDependentIds || [])
       .map((id) => profile.dependents.find((dependent) => dependent.id === id))
       .filter((dependent): dependent is { id: string; name: string; type: "Wife" | "Father" | "Mother" | "Child" } => Boolean(dependent));
@@ -97,6 +107,7 @@ export function InsurancePage({
       appWebsiteUrl: policy.appWebsiteUrl || "",
       phoneNumber: policy.phoneNumber || "",
       primaryInsuredId: policy.primaryInsuredId || (profile.name ? "primary" : ""),
+      primaryInsuredName: policy.primaryInsuredName || profile.name || "",
       coveredDependentIds: [...(policy.coveredDependentIds || [])],
       benefits: [...(policy.benefits || [])],
     });
@@ -110,6 +121,7 @@ export function InsurancePage({
       documentsUrl: form.documentsUrl.trim() || undefined,
       appWebsiteUrl: form.appWebsiteUrl?.trim() || undefined,
       phoneNumber: form.phoneNumber?.trim() || undefined,
+      primaryInsuredName: form.primaryInsuredId === "primary" ? (form.primaryInsuredName?.trim() || profile.name || undefined) : undefined,
       image: form.image || undefined,
     };
     if (!policy.name) return;
@@ -185,12 +197,25 @@ export function InsurancePage({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">Primary insured</label>
-          <Select value={form.primaryInsuredId || "none"} onValueChange={(id) => setForm({ ...form, primaryInsuredId: id === "none" ? "" : id })}>
+          <Select
+            value={form.primaryInsuredId === "primary"
+              ? `main:${encodeURIComponent(form.primaryInsuredName || profile.name)}`
+              : form.primaryInsuredId ? `dependent:${form.primaryInsuredId}` : "none"}
+            onValueChange={(value) => {
+              if (value.startsWith("main:")) {
+                setForm({ ...form, primaryInsuredId: "primary", primaryInsuredName: decodeURIComponent(value.slice(5)) });
+              } else if (value.startsWith("dependent:")) {
+                setForm({ ...form, primaryInsuredId: value.slice(10), primaryInsuredName: "" });
+              } else {
+                setForm({ ...form, primaryInsuredId: "", primaryInsuredName: "" });
+              }
+            }}
+          >
             <SelectTrigger aria-label="Primary insured"><SelectValue placeholder="Select primary insured" /></SelectTrigger>
             <SelectContent>
               {!profile.name && <SelectItem value="none">Not configured</SelectItem>}
-              {profile.name && <SelectItem value="primary">{profile.name} (Primary)</SelectItem>}
-              {profile.dependents.map((dependent) => <SelectItem key={dependent.id} value={dependent.id}>{dependent.name} ({dependent.type})</SelectItem>)}
+              {mainNames.map((name, index) => <SelectItem key={`${name}-${index}`} value={`main:${encodeURIComponent(name)}`}>{name} ({index === 0 ? "Primary" : "Alternate name"})</SelectItem>)}
+              {profile.dependents.map((dependent) => <SelectItem key={dependent.id} value={`dependent:${dependent.id}`}>{dependent.name} ({dependent.type})</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
@@ -295,6 +320,14 @@ export function InsurancePage({
           <p className="mt-0.5 text-xs text-muted-foreground">{typeFilter === "all" ? policies.length : `${filteredPolicies.length} of ${policies.length}`} {policies.length === 1 ? "policy" : "policies"}</p>
         </div>
         <div className="flex items-center gap-2">
+          <Select value={nameFilter} onValueChange={setNameFilter}>
+            <SelectTrigger className="w-[150px]" aria-label="Filter by insured name"><SelectValue placeholder="All names" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All names</SelectItem>
+              {mainNames.map((name, index) => <SelectItem key={`${name}-${index}`} value={`primary:${index}`}>{name}</SelectItem>)}
+              {profile.dependents.map((dependent) => <SelectItem key={dependent.id} value={dependent.id}>{dependent.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Select value={typeFilter} onValueChange={(type) => setTypeFilter(type as InsuranceType | "all")}>
             <SelectTrigger className="w-[140px]" aria-label="Filter by insurance type"><SelectValue placeholder="All types" /></SelectTrigger>
             <SelectContent>
@@ -337,6 +370,9 @@ export function InsurancePage({
                   <span className="font-heading text-sm font-semibold">₹{policy.monthlyPremium.toLocaleString("en-IN")}</span>
                 </div>
               </div>
+              {policy.primaryInsuredId === "primary" && (policy.primaryInsuredName || profile.name) && (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><UserRound className="h-3.5 w-3.5" />Insured as {policy.primaryInsuredName || profile.name}</p>
+              )}
               {policy.description && (
                 <p className="whitespace-pre-line rounded-lg border border-dotted border-border/80 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                   {policy.description}

@@ -405,6 +405,8 @@ tr:last-child td { border-bottom: 0; }
 .insurance-benefit-row:last-child { border-bottom: 0; }
 .insurance-benefit-check { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dcfce7; color: #15803d; }
 .insurance-phone-link { display: inline-flex; width: fit-content; align-items: center; gap: 5px; color: #17634f; font-size: 11px; font-weight: 700; text-decoration: none; }
+.insurance-covered-label { margin: 0; color: #6f8178; font-size: 10px; line-height: 1.5; }
+.insurance-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .profile-view-grid { display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
 .profile-person-card { display: flex; align-items: center; gap: 12px; min-height: 110px; border: 1px solid #e7ede9; border-radius: 12px; background: #f8fbf9; padding: 16px; }
 .profile-avatar-large { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #e5f3ec; color: #17634f; }
@@ -418,6 +420,17 @@ tr:last-child td { border-bottom: 0; }
 .profile-dependent-row strong, .profile-dependent-row small { display: block; }
 .profile-dependent-row strong { font-size: 11px; color: #30473d; }
 .profile-dependent-row small { margin-top: 2px; color: #87948d; font-size: 9px; }
+.profile-alias-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-alias-list span { border: 1px solid #dce9e1; border-radius: 99px; background: #f4faf6; padding: 5px 9px; color: #17634f; font-size: 10px; font-weight: 700; }
+.profile-empty-copy { margin: 0; color: #87948d; font-size: 11px; }
+.profile-flow-list { display: grid; gap: 10px; }
+.profile-flow-card { border: 1px solid #e7ede9; border-radius: 11px; padding: 13px; }
+.profile-flow-card h3 { margin: 0 0 9px; color: #1e382f; font: 800 13px 'Manrope', sans-serif; }
+.profile-flow-step { display: grid; gap: 5px; margin-top: 7px; border-left: 2px solid #b9d9c8; padding: 3px 0 4px 10px; color: #52675d; font-size: 10px; }
+.profile-flow-step strong { color: #30473d; }
+.profile-flow-step p { margin: 0; white-space: pre-wrap; line-height: 1.5; }
+.profile-flow-step a { display: inline-flex; width: fit-content; align-items: center; gap: 4px; color: #1d4ed8; font-weight: 700; text-decoration: none; }
+.profile-flow-step a:hover { text-decoration: underline; }
 
 /* ---------------- AVAILABILITY SECTION ---------------- */
 .locked-in-notice { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 11px; font-weight: 600; }
