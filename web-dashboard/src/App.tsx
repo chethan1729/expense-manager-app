@@ -2359,14 +2359,26 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
   const dependentNames = (Array.isArray(profile?.dependents) ? profile.dependents : []).flatMap((dependent: AnyRecord) => [dependent.name, ...(Array.isArray(dependent.aliases) ? dependent.aliases : [])]
     .filter(Boolean)
     .map((name: string) => ({ id: dependent.id, name })));
+  const coveredPeople = [
+    ...(profile?.name ? [{ id: "primary", name: profile.name, type: "Self", aliases }] : []),
+    ...(Array.isArray(profile?.dependents) ? profile.dependents : []),
+  ];
   const filteredPolicies = policies.filter((policy) => {
     const matchesType = typeFilter === "All types" || policy.type === typeFilter;
     const selectedIdentity = nameFilter.startsWith("primary:")
       ? "primary"
       : nameFilter.startsWith("dependent:") ? nameFilter.slice(10).split(":")[0] : nameFilter;
+    const selectedPerson = coveredPeople.find((person: AnyRecord) => person.id === selectedIdentity);
+    const selectedNames = selectedIdentity === "primary"
+      ? mainNames
+      : selectedPerson ? [selectedPerson.name, ...(Array.isArray(selectedPerson.aliases) ? selectedPerson.aliases : [])] : [];
+    const coveredIds = Array.isArray(policy.coveredDependentIds) ? policy.coveredDependentIds : [];
+    const coveredNames = policy.coveredDependentNames || {};
     const matchesName = nameFilter === "All names"
-      || (selectedIdentity === "primary" && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
-      || policy.primaryInsuredId === selectedIdentity;
+      || policy.primaryInsuredId === selectedIdentity
+      || coveredIds.includes(selectedIdentity)
+      || selectedNames.includes(policy.primaryInsuredName || "")
+      || selectedNames.includes(coveredNames[selectedIdentity] || "");
     return matchesType && matchesName;
   });
   const totalSumInsured = policies.reduce((sum, policy) => sum + Number(policy.sumInsured || 0), 0);
@@ -2380,7 +2392,7 @@ function InsuranceView({ policies, profile }: { policies: AnyRecord[]; profile: 
       ? (profile?.name || "")
       : dependents.find((dependent: AnyRecord) => dependent.id === primaryId)?.name || "");
     const covered = (Array.isArray(policy.coveredDependentIds) ? policy.coveredDependentIds : [])
-      .map((id: string) => dependents.find((dependent: AnyRecord) => dependent.id === id))
+      .map((id: string) => coveredPeople.find((person: AnyRecord) => person.id === id))
       .filter(Boolean);
 
     if (!primaryName) return "";

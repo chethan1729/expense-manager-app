@@ -53,14 +53,27 @@ export function InsurancePage({
   const dependentNames = profile.dependents.flatMap((dependent) => [dependent.name, ...(dependent.aliases || [])]
     .filter(Boolean)
     .map((name) => ({ id: dependent.id, name, type: dependent.type })));
+  const coveredPeople = [
+    ...(profile.name ? [{ id: "primary", name: profile.name, type: "Self", aliases: profile.aliases || [] }] : []),
+    ...profile.dependents,
+  ];
   const filteredPolicies = policies.filter((policy) => {
     const matchesType = typeFilter === "all" || policy.type === typeFilter;
     const selectedIdentity = nameFilter.startsWith("primary:")
       ? "primary"
       : nameFilter.startsWith("dependent:") ? nameFilter.slice(10).split(":")[0] : nameFilter;
+    const selectedNames = selectedIdentity === "primary"
+      ? mainNames
+      : coveredPeople.find((person) => person.id === selectedIdentity)
+        ? [coveredPeople.find((person) => person.id === selectedIdentity)!.name, ...coveredPeople.find((person) => person.id === selectedIdentity)!.aliases]
+        : [];
+    const coveredIds = policy.coveredDependentIds || [];
+    const coveredNames = policy.coveredDependentNames || {};
     const matchesName = nameFilter === "all"
-      || (selectedIdentity === "primary" && (!policy.primaryInsuredId || policy.primaryInsuredId === "primary" || mainNames.includes(policy.primaryInsuredName || "")))
-      || policy.primaryInsuredId === selectedIdentity;
+      || policy.primaryInsuredId === selectedIdentity
+      || coveredIds.includes(selectedIdentity)
+      || selectedNames.includes(policy.primaryInsuredName || "")
+      || selectedNames.includes(coveredNames[selectedIdentity] || "");
     return matchesType && matchesName;
   });
 
@@ -73,8 +86,8 @@ export function InsurancePage({
     const primaryId = policy.primaryInsuredId || (profile.name ? "primary" : "");
     const primaryName = policy.primaryInsuredName || getPersonName(primaryId);
     const covered = (policy.coveredDependentIds || [])
-      .map((id) => profile.dependents.find((dependent) => dependent.id === id))
-      .filter((dependent): dependent is { id: string; name: string; type: "Wife" | "Father" | "Mother" | "Child" } => Boolean(dependent));
+      .map((id) => coveredPeople.find((person) => person.id === id))
+      .filter((person): person is (typeof coveredPeople)[number] => Boolean(person));
 
     if (!primaryName || primaryName === "Primary insured") return "";
     if (!covered.length) return `Insured for ${primaryName} (Primary)`;
@@ -86,8 +99,8 @@ export function InsurancePage({
     const primaryId = policy.primaryInsuredId || (profile.name ? "primary" : "");
     const primaryName = policy.primaryInsuredName || getPersonName(primaryId);
     const covered = (policy.coveredDependentIds || [])
-      .map((id) => profile.dependents.find((dependent) => dependent.id === id))
-      .filter((dependent): dependent is { id: string; name: string; type: "Wife" | "Father" | "Mother" | "Child"; aliases: string[] } => Boolean(dependent));
+      .map((id) => coveredPeople.find((person) => person.id === id))
+      .filter((person): person is (typeof coveredPeople)[number] => Boolean(person));
     const coveredNames = covered.map((dependent) => `${policy.coveredDependentNames?.[dependent.id] || dependent.name} (${dependent.type})`);
     return [primaryName, ...coveredNames].filter(Boolean).join(" · ");
   };
@@ -248,10 +261,10 @@ export function InsurancePage({
       </div>
 
       <div className="space-y-2">
-        <label className="text-xs font-medium text-muted-foreground">Covered dependents</label>
-        {profile.dependents.length ? (
+        <label className="text-xs font-medium text-muted-foreground">Covered people</label>
+        {coveredPeople.length ? (
           <div className="grid gap-2 sm:grid-cols-2">
-            {profile.dependents.map((dependent) => {
+            {coveredPeople.map((dependent) => {
               const isCovered = form.coveredDependentIds.includes(dependent.id);
               const registeredNames = [...new Set([dependent.name, ...(dependent.aliases || [])].filter(Boolean))];
               return (
@@ -276,7 +289,7 @@ export function InsurancePage({
                       }}
                       className="rounded border-input"
                     />
-                    <span>{dependent.name} <span className="text-muted-foreground">({dependent.type})</span></span>
+                    <span>{dependent.name} <span className="text-muted-foreground">({dependent.type === "Self" ? "You" : dependent.type})</span></span>
                   </label>
                   {isCovered && registeredNames.length > 1 && (
                     <Select
